@@ -7,6 +7,7 @@ import {
   getLocalTypingMistakes,
   updateLocalMistakeReview,
   updateLocalMistakeStatus,
+  getTypingPreferences,
 } from '@/lib/typing-storage'
 import {
   getTypingMistakesAction,
@@ -18,8 +19,9 @@ import {
   evaluateTranslationInput,
   TranslationEvaluationResult,
 } from '@/lib/translation-typing-eval'
-import { ttsEngine, TTS_SPEED_RATES, TTSSpeedRate } from '@/lib/tts/tts-engine'
-import { playTypingSfx } from '@/lib/typing-sound'
+import { ttsEngine, TTS_SPEED_RATES, TTSSpeedRate, hasChinese } from '@/lib/tts/tts-engine'
+import { playTypingSfx, speakNewlyCommittedChinese } from '@/lib/typing-sound'
+import { useIsItemSpeaking } from '@/hooks/use-chinese-tts'
 import {
   isItemDue,
   formatDueText,
@@ -136,8 +138,19 @@ export default function TypingMistakesReview({
   const inputRef = useRef<HTMLInputElement | null>(null)
 
   // TTS trong phiên ôn tập
-  const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false)
   const lastAutoSpokenMistakeIdRef = useRef<string | null>(null)
+  const preferredVoiceRef = useRef<string>('')
+  const speakOnTypeRef = useRef<boolean>(true)
+  const lastCommittedTextRef = useRef<string>('')
+
+  useEffect(() => {
+    const prefs = getTypingPreferences()
+    if (prefs.preferredVoiceURI) {
+      preferredVoiceRef.current = prefs.preferredVoiceURI
+      ttsEngine.setVoiceURI(prefs.preferredVoiceURI)
+    }
+    speakOnTypeRef.current = prefs.speakOnType !== false
+  }, [])
 
   // Helper trích xuất cấp độ HSK từ exerciseId
   const extractHskLevel = useCallback((exerciseId: string): number | null => {
@@ -233,11 +246,14 @@ export default function TypingMistakesReview({
 
   const currentReviewItem = currentQueueIndex >= 0 ? activeQueue[currentQueueIndex] : null
   const currentReviewPracticeType = currentReviewItem ? getItemPracticeType(currentReviewItem) : activeTab
+  const reviewAudioId = currentReviewItem ? `rev-${currentReviewItem.id}` : 'rev-idle'
+  const isAudioPlaying = useIsItemSpeaking(reviewAudioId)
 
   // Đặt lại state cho câu ôn tập tiếp theo
   const resetReviewSentenceState = useCallback(() => {
     setUserInput('')
     userInputRef.current = ''
+    lastCommittedTextRef.current = ''
     practiceStatusRef.current = 'typing'
     setPracticeStatus('typing')
     setEvaluation(null)
@@ -247,7 +263,6 @@ export default function TypingMistakesReview({
     setShowListenMeaningHint(false)
     setShowListenLengthHint(false)
     ttsEngine.stop()
-    setIsAudioPlaying(false)
     isComposingRef.current = false
     setIsComposing(false)
     justEndedCompositionRef.current = false
@@ -257,35 +272,43 @@ export default function TypingMistakesReview({
   }, [])
 
   // Phát âm thanh TTS câu tiếng Trung mẫu
-  const handlePlayAudio = useCallback((customRate?: TTSSpeedRate) => {
-    if (!currentReviewItem?.sentenceZh) return
-    const rateToUse = customRate ?? (currentReviewPracticeType === 'listen' ? listenSpeechRate : 1.0)
+  const handlePlayAudio = useCallback(
+    (customRate?: TTSSpeedRate) => {
+      if (!currentReviewItem?.sentenceZh) return
+      const itemId = currentReviewItem.id
+      const rateToUse = customRate ?? (currentReviewPracticeType === 'listen' ? listenSpeechRate : 1.0)
 
-    if (isAudioPlaying) {
-      ttsEngine.stop()
-      setIsAudioPlaying(false)
-      return
-    }
+      // Chỉ toggle dừng khi bấm nút Phát (không có customRate); nếu chọn tốc độ 0.8x/1.0x/1.2x thì phát ngay ở tốc độ mới
+      if (customRate === undefined && ttsEngine.isSpeaking(reviewAudioId)) {
+        ttsEngine.stop()
+        return
+      }
 
-    ttsEngine.stop()
-    setIsAudioPlaying(true)
-    ttsEngine.speak(currentReviewItem.sentenceZh, {
-      id: `rev-${currentReviewItem.id}-${Date.now()}`,
-      rate: rateToUse,
-      onStart: () => setIsAudioPlaying(true),
-      onEnd: () => setIsAudioPlaying(false),
-      onError: () => setIsAudioPlaying(false),
-    })
-  }, [currentReviewItem, currentReviewPracticeType, listenSpeechRate, isAudioPlaying])
+      ttsEngine.speak(currentReviewItem.sentenceZh, {
+        id: reviewAudioId,
+        rate: rateToUse,
+        voiceURI: preferredVoiceRef.current || undefined,
+        onStart: () => {
+          lastAutoSpokenMistakeIdRef.current = itemId
+        },
+        onError: () => {
+          lastAutoSpokenMistakeIdRef.current = null
+        },
+      })
+    },
+    [currentReviewItem, currentReviewPracticeType, listenSpeechRate, reviewAudioId]
+  )
 
   // Tự động phát âm thanh câu mẫu khi chuyển câu trong chế độ Nghe & Gõ
   useEffect(() => {
     if (!currentReviewItem) return
     const itemType = getItemPracticeType(currentReviewItem)
     if (itemType === 'listen' && lastAutoSpokenMistakeIdRef.current !== currentReviewItem.id) {
-      lastAutoSpokenMistakeIdRef.current = currentReviewItem.id
+      const targetId = currentReviewItem.id
       const timer = setTimeout(() => {
-        handlePlayAudio()
+        if (lastAutoSpokenMistakeIdRef.current !== targetId) {
+          handlePlayAudio()
+        }
       }, 200)
       return () => clearTimeout(timer)
     }
@@ -293,6 +316,8 @@ export default function TypingMistakesReview({
 
   // Bắt đầu ôn tập 1 câu đơn lẻ
   const startSingleReview = (item: TypingMistakeItem) => {
+    ttsEngine.stop()
+    lastAutoSpokenMistakeIdRef.current = null
     setActiveQueue([item])
     setCurrentQueueIndex(0)
     setSessionCompleted(false)
@@ -321,6 +346,8 @@ export default function TypingMistakesReview({
       }
     }
 
+    ttsEngine.stop()
+    lastAutoSpokenMistakeIdRef.current = null
     setActiveQueue(listToReview)
     setCurrentQueueIndex(0)
     setSessionCompleted(false)
@@ -331,6 +358,7 @@ export default function TypingMistakesReview({
   // Thoát phiên ôn tập
   const exitReviewSession = () => {
     ttsEngine.stop()
+    lastAutoSpokenMistakeIdRef.current = null
     setCurrentQueueIndex(-1)
     setActiveQueue([])
     setSessionCompleted(false)
@@ -360,7 +388,6 @@ export default function TypingMistakesReview({
     practiceStatusRef.current = 'checking'
     setPracticeStatus('checking')
     ttsEngine.stop()
-    setIsAudioPlaying(false)
 
     // Đánh giá so khớp chuỗi chữ Hán
     const evalResult = evaluateTranslationInput(val, currentReviewItem.sentenceZh)
@@ -423,7 +450,6 @@ export default function TypingMistakesReview({
     setPracticeStatus('transitioning')
 
     ttsEngine.stop()
-    setIsAudioPlaying(false)
 
     // Nếu người dùng bấm bỏ qua khi chưa trả lời đúng: Ghi nhận là chưa nhớ
     if (options?.isSkipManual && currentReviewItem) {
@@ -470,6 +496,12 @@ export default function TypingMistakesReview({
       return
     }
 
+    if (e.key === 'Tab' && !e.shiftKey && !e.altKey && !e.ctrlKey && !e.metaKey) {
+      e.preventDefault()
+      handlePlayAudio()
+      return
+    }
+
     if (e.key === 'Enter') {
       e.preventDefault()
       const curStatus = practiceStatusRef.current
@@ -488,6 +520,19 @@ export default function TypingMistakesReview({
       }
     }
   }
+
+  const speakCommittedDelta = useCallback(
+    (newVal: string) => {
+      speakNewlyCommittedChinese(lastCommittedTextRef.current, newVal, {
+        speakOnType: speakOnTypeRef.current,
+        voiceURI: preferredVoiceRef.current || undefined,
+        rate: currentReviewPracticeType === 'listen' ? listenSpeechRate : 1.0,
+        isSentencePlaying: ttsEngine.getState().status === 'playing',
+      })
+      lastCommittedTextRef.current = newVal
+    },
+    [currentReviewPracticeType, listenSpeechRate]
+  )
 
   // Sự kiện Composition IME
   const handleCompositionStart = () => {
@@ -511,6 +556,7 @@ export default function TypingMistakesReview({
     const val = e.currentTarget.value
     userInputRef.current = val
     setUserInput(val)
+    speakCommittedDelta(val)
 
     if (practiceStatusRef.current === 'incorrect' || practiceStatusRef.current === 'correct') {
       practiceStatusRef.current = 'typing'
@@ -529,8 +575,13 @@ export default function TypingMistakesReview({
 
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value
+    const nativeIsComposing = Boolean((e.nativeEvent as InputEvent | undefined)?.isComposing)
     userInputRef.current = val
     setUserInput(val)
+
+    if (!isComposingRef.current && !nativeIsComposing) {
+      speakCommittedDelta(val)
+    }
 
     if (practiceStatusRef.current === 'incorrect' || practiceStatusRef.current === 'correct') {
       practiceStatusRef.current = 'typing'
@@ -872,13 +923,20 @@ export default function TypingMistakesReview({
               )}
 
               {hintLevel >= 3 && (
-                <div className="p-2.5 rounded-xl bg-white/80 dark:bg-amber-900/30 border border-amber-200/60 flex items-baseline gap-2">
+                <div className="p-2.5 rounded-xl bg-white/80 dark:bg-amber-900/30 border border-amber-200/60 flex items-center gap-2 flex-wrap">
                   <span className="text-amber-700 dark:text-amber-400 font-bold shrink-0">
                     Gợi ý 3 (Chữ Hán tham khảo):
                   </span>
                   <span className="text-lg font-bold text-[#243047]" style={{ fontFamily: 'var(--font-chinese), sans-serif' }}>
                     {currentReviewItem.sentenceZh}
                   </span>
+                  <AudioButton
+                    text={currentReviewItem.sentenceZh}
+                    id={`rev-hint-ans-${currentReviewItem.id}`}
+                    size="xs"
+                    variant="subtle"
+                    tooltip="Nghe câu mẫu"
+                  />
                 </div>
               )}
             </div>
@@ -893,6 +951,16 @@ export default function TypingMistakesReview({
               type="text"
               value={userInput}
               onChange={handleInputChange}
+              onFocus={() => {
+                if (
+                  currentReviewItem &&
+                  getItemPracticeType(currentReviewItem) === 'listen' &&
+                  lastAutoSpokenMistakeIdRef.current !== currentReviewItem.id &&
+                  !isAudioPlaying
+                ) {
+                  handlePlayAudio()
+                }
+              }}
               onKeyDown={handleKeyDown}
               onCompositionStart={handleCompositionStart}
               onCompositionUpdate={handleCompositionUpdate}

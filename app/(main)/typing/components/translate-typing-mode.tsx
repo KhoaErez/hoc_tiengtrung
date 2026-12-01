@@ -18,8 +18,10 @@ import {
   evaluateTranslationInput,
   TranslationEvaluationResult,
 } from '@/lib/translation-typing-eval'
-import { ttsEngine, TTS_SPEED_RATES, TTSSpeedRate } from '@/lib/tts/tts-engine'
-import { playTypingSfx } from '@/lib/typing-sound'
+import { ttsEngine, TTS_SPEED_RATES, TTSSpeedRate, hasChinese } from '@/lib/tts/tts-engine'
+import { playTypingSfx, speakNewlyCommittedChinese } from '@/lib/typing-sound'
+import { useIsItemSpeaking } from '@/hooks/use-chinese-tts'
+import { AudioButton } from '@/components/ui/audio-button'
 import {
   saveLocalTypingDraft,
   getLocalTypingDraft,
@@ -30,6 +32,8 @@ import {
   resetLocalTypingProgress,
   recordLocalTypingMistake,
   getLocalTypingMistakes,
+  getTypingPreferences,
+  saveTypingPreferences,
 } from '@/lib/typing-storage'
 import TypingMistakesReview from './typing-mistakes-review'
 import TypingResumeCard from './typing-resume-card'
@@ -201,14 +205,34 @@ export default function TranslateTypingMode({
     refreshReviewCount()
   }, [refreshReviewCount])
 
-  // 6. Âm thanh TTS
-  const [isAudioPlaying, setIsAudioPlaying] = useState<boolean>(false)
+  // 6. Âm thanh TTS & đồng bộ tốc độ / giọng đọc toàn cục
   const [speechRate, setSpeechRate] = useState<TTSSpeedRate>(1.0)
   const [showSpeedMenu, setShowSpeedMenu] = useState<boolean>(false)
+  const preferredVoiceRef = useRef<string>('')
+  const speakOnTypeRef = useRef<boolean>(true)
+  const soundEffectsRef = useRef<boolean>(true)
+  const lastCommittedTextRef = useRef<string>('')
 
   const currentExercise = exercises[currentIndex] || null
+  const translateAudioId = currentExercise ? `trans-${currentExercise.id}` : 'trans-idle'
+  const isAudioPlaying = useIsItemSpeaking(translateAudioId)
   const progressMode = 'translate_hsk'
   const exerciseStorageId = selectedLessonId ? `hsk${hskLevel}-lesson-${selectedLessonId}` : `hsk${hskLevel}-all`
+
+  useEffect(() => {
+    const prefs = getTypingPreferences()
+    const rateCandidate = prefs.speechRate || ttsEngine.getRate()
+    const validRate = TTS_SPEED_RATES.includes(rateCandidate as TTSSpeedRate)
+      ? (rateCandidate as TTSSpeedRate)
+      : (1.0 as TTSSpeedRate)
+    setSpeechRate(validRate)
+    if (prefs.preferredVoiceURI) {
+      preferredVoiceRef.current = prefs.preferredVoiceURI
+      ttsEngine.setVoiceURI(prefs.preferredVoiceURI)
+    }
+    speakOnTypeRef.current = prefs.speakOnType !== false
+    soundEffectsRef.current = prefs.soundEffects !== false
+  }, [])
 
   useEffect(() => {
     if (initialBootstrap?.notice && !shownBootstrapNoticeRef.current) {
@@ -260,13 +284,13 @@ export default function TranslateTypingMode({
   const resetSentenceState = useCallback(() => {
     setUserInput('')
     userInputRef.current = ''
+    lastCommittedTextRef.current = ''
     hasRecordedMistakeForCurrentRef.current = false
     hasCountedCorrectForCurrentRef.current = false
     updatePracticeStatus('typing')
     setEvaluation(null)
     setHintLevel(0)
     ttsEngine.stop()
-    setIsAudioPlaying(false)
     isComposingRef.current = false
     setIsComposing(false)
     justEndedCompositionRef.current = false
@@ -578,6 +602,8 @@ export default function TranslateTypingMode({
     const draft = getLocalTypingDraft(progressMode, `${exerciseStorageId}-${currentExercise.id}`)
     if (draft && draft.draftText && practiceStatusRef.current === 'typing') {
       setUserInput(draft.draftText)
+      userInputRef.current = draft.draftText
+      lastCommittedTextRef.current = draft.draftText
     }
   }, [currentExercise?.id, exerciseStorageId])
 
@@ -620,41 +646,63 @@ export default function TranslateTypingMode({
   const handlePlayAudio = useCallback(() => {
     if (!currentExercise?.chineseAnswer) return
 
-    if (isAudioPlaying) {
+    if (ttsEngine.isSpeaking(translateAudioId)) {
       ttsEngine.stop()
-      setIsAudioPlaying(false)
       return
     }
 
-    ttsEngine.stop()
-    setIsAudioPlaying(true)
-
     ttsEngine.speak(currentExercise.chineseAnswer, {
-      id: `trans-${currentExercise.id}`,
+      id: translateAudioId,
       rate: speechRate,
-      onStart: () => setIsAudioPlaying(true),
-      onEnd: () => setIsAudioPlaying(false),
-      onError: () => setIsAudioPlaying(false),
+      voiceURI: preferredVoiceRef.current || undefined,
+      onError: () => {
+        toast.error('Không thể phát âm thanh trên trình duyệt này.')
+      },
     })
-  }, [currentExercise, isAudioPlaying, speechRate])
+  }, [currentExercise, speechRate, translateAudioId])
+
+  const handleSpeechRateSelect = useCallback((rate: TTSSpeedRate) => {
+    setSpeechRate(rate)
+    setShowSpeedMenu(false)
+    ttsEngine.setRate(rate)
+    saveTypingPreferences({ speechRate: rate })
+  }, [])
 
   // Xử lý mở gợi ý thông minh từng mức
   const handleNextHint = useCallback(() => {
     if (hintLevel < 3) {
       const nextLevel = hintLevel + 1
       setHintLevel(nextLevel)
-      playTypingSfx('correct', 0.04)
+      if (soundEffectsRef.current) playTypingSfx('correct', 0.04)
     }
   }, [hintLevel])
+
+  const speakCommittedDelta = useCallback(
+    (newVal: string) => {
+      speakNewlyCommittedChinese(lastCommittedTextRef.current, newVal, {
+        speakOnType: speakOnTypeRef.current,
+        voiceURI: preferredVoiceRef.current || undefined,
+        rate: speechRate,
+        isSentencePlaying: ttsEngine.getState().status === 'playing',
+      })
+      lastCommittedTextRef.current = newVal
+    },
+    [speechRate]
+  )
 
   // Xử lý khi người dùng nhập liệu hoặc chỉnh sửa
   const handleInputChange = (e: React.ChangeEvent<HTMLInputElement>) => {
     const val = e.target.value
+    const nativeIsComposing = Boolean((e.nativeEvent as InputEvent | undefined)?.isComposing)
     if (!isTimerRunning && val.length > 0) {
       setIsTimerRunning(true)
     }
     userInputRef.current = val
     setUserInput(val)
+
+    if (!isComposingRef.current && !nativeIsComposing) {
+      speakCommittedDelta(val)
+    }
 
     // Khi người dùng chỉnh sửa đáp án:
     // Nếu trước đó đang 'correct' mà sửa -> hủy correct, trở về 'typing' để gõ và kiểm tra lại
@@ -691,6 +739,7 @@ export default function TranslateTypingMode({
     const val = e.currentTarget.value
     userInputRef.current = val
     setUserInput(val)
+    speakCommittedDelta(val)
 
     // Đặt lại trạng thái typing nếu người dùng vừa chọn chữ qua IME khi đang ở trạng thái correct
     if (practiceStatusRef.current === 'correct') {
@@ -727,7 +776,6 @@ export default function TranslateTypingMode({
     updatePracticeStatus('checking')
     setIsTimerRunning(false)
     ttsEngine.stop()
-    setIsAudioPlaying(false)
 
     const evalResult = evaluateTranslationInput(val, currentExercise.chineseAnswer)
     setEvaluation(evalResult)
@@ -742,14 +790,14 @@ export default function TranslateTypingMode({
         hasCountedCorrectForCurrentRef.current = true
         setCorrectCount((prev) => prev + 1)
       }
-      playTypingSfx('complete', 0.08)
+      if (soundEffectsRef.current) playTypingSfx('complete', 0.08)
     } else {
       updatePracticeStatus('incorrect')
       if (!hasRecordedMistakeForCurrentRef.current) {
         hasRecordedMistakeForCurrentRef.current = true
         setReviewCount((prev) => prev + 1)
       }
-      playTypingSfx('error', 0.06)
+      if (soundEffectsRef.current) playTypingSfx('error', 0.06)
 
       // Ghi nhận câu khác câu mẫu vào danh sách câu sai/ôn tập
       const mistakeDetails = evalResult.diffTokens
@@ -877,7 +925,6 @@ export default function TranslateTypingMode({
     }
 
     ttsEngine.stop()
-    setIsAudioPlaying(false)
 
     // Xử lý khi đến câu cuối cùng
     if (currentIndex >= exercises.length - 1) {
@@ -1026,11 +1073,15 @@ export default function TranslateTypingMode({
           handleNextSentence()
         }
       }
+      if (e.altKey && (e.key === 's' || e.key === 'S')) {
+        e.preventDefault()
+        handlePlayAudio()
+      }
     }
 
     window.addEventListener('keydown', handleGlobalKeyDown)
     return () => window.removeEventListener('keydown', handleGlobalKeyDown)
-  }, [handleNextSentence])
+  }, [handleNextSentence, handlePlayAudio])
 
   // Luyện lại câu hiện tại (xóa đáp án và bắt đầu lại câu này)
   const handleRetryCurrent = useCallback(() => {
@@ -1176,10 +1227,7 @@ export default function TranslateTypingMode({
                         <button
                           key={rate}
                           type="button"
-                          onClick={() => {
-                            setSpeechRate(rate)
-                            setShowSpeedMenu(false)
-                          }}
+                          onClick={() => handleSpeechRateSelect(rate)}
                           className={`px-2.5 py-1 text-xs font-mono rounded-lg text-left transition-colors cursor-pointer ${
                             speechRate === rate
                               ? 'bg-[#B8322D] text-white font-bold'
@@ -1226,7 +1274,7 @@ export default function TranslateTypingMode({
             {/* Gợi ý từng cấp (chỉ hiển thị gọn khi người dùng nhấn nút Gợi ý) */}
             {hintLevel > 0 && (
               <div className="bg-amber-50/85 dark:bg-amber-950/25 border border-amber-300/70 dark:border-amber-800/50 rounded-2xl p-3 space-y-1.5 text-xs sm:text-sm font-serif animate-in fade-in duration-150">
-                <div className="flex flex-wrap items-baseline gap-x-2 gap-y-1">
+                <div className="flex flex-wrap items-center gap-x-2 gap-y-1">
                   <span className="font-bold text-amber-800 dark:text-amber-300 shrink-0">Từ trọng tâm:</span>
                   <span
                     className="font-bold text-base text-[#B8322D]"
@@ -1234,6 +1282,15 @@ export default function TranslateTypingMode({
                   >
                     {currentExercise.wordHanzi}
                   </span>
+                  {hasChinese(currentExercise.wordHanzi) && (
+                    <AudioButton
+                      text={currentExercise.wordHanzi}
+                      id={`trans-hint-word-${currentExercise.id}`}
+                      size="xs"
+                      variant="subtle"
+                      tooltip="Nghe phát âm từ trọng tâm"
+                    />
+                  )}
                   <span className="text-muted font-sans text-xs">[{currentExercise.wordPinyin}]</span>
                   <span className="text-body text-xs">— {currentExercise.wordMeaning}</span>
                 </div>
@@ -1248,7 +1305,7 @@ export default function TranslateTypingMode({
                 )}
 
                 {hintLevel >= 3 && (
-                  <div className="flex flex-wrap items-baseline gap-2 pt-1 border-t border-amber-200/60">
+                  <div className="flex flex-wrap items-center gap-2 pt-1 border-t border-amber-200/60">
                     <span className="font-bold text-amber-800 dark:text-amber-300 shrink-0">Chữ Hán mẫu:</span>
                     <span
                       className="text-base font-bold text-[#182238] dark:text-white"
@@ -1256,6 +1313,13 @@ export default function TranslateTypingMode({
                     >
                       {currentExercise.chineseAnswer}
                     </span>
+                    <AudioButton
+                      text={currentExercise.chineseAnswer}
+                      id={`trans-hint-ans-${currentExercise.id}`}
+                      size="xs"
+                      variant="subtle"
+                      tooltip="Nghe câu chữ Hán mẫu"
+                    />
                   </div>
                 )}
               </div>
@@ -1444,7 +1508,18 @@ export default function TranslateTypingMode({
                   </div>
 
                   <div className="space-y-1 sm:border-l sm:border-border/60 sm:pl-3">
-                    <p className="text-[11px] text-muted font-serif font-semibold">Đáp án chuẩn &amp; Pinyin:</p>
+                    <div className="flex items-center justify-between gap-2 flex-wrap">
+                      <p className="text-[11px] text-muted font-serif font-semibold">Đáp án chuẩn &amp; Pinyin:</p>
+                      <AudioButton
+                        text={currentExercise.chineseAnswer}
+                        id={`trans-result-${currentExercise.id}`}
+                        size="xs"
+                        variant="subtle"
+                        showLabel
+                        label="Nghe đáp án"
+                        tooltip="Nghe lại đáp án chuẩn tiếng Trung"
+                      />
+                    </div>
                     <div
                       className="text-lg sm:text-xl font-bold text-[#182238] dark:text-white leading-snug"
                       style={{ fontFamily: 'var(--font-chinese), "Noto Sans SC", "PingFang SC", sans-serif' }}
@@ -1742,10 +1817,7 @@ export default function TranslateTypingMode({
                   <button
                     key={rate}
                     type="button"
-                    onClick={() => {
-                      setSpeechRate(rate)
-                      setShowSpeedMenu(false)
-                    }}
+                    onClick={() => handleSpeechRateSelect(rate)}
                     className={`flex-1 py-1 px-1.5 rounded-lg text-[11px] font-sans font-semibold border transition-colors cursor-pointer tabular-nums ${
                       speechRate === rate
                         ? 'bg-[#1C1917] text-white border-[#1C1917] dark:bg-[#0D9488] dark:border-[#0D9488]'

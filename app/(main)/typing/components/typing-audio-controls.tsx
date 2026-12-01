@@ -39,6 +39,8 @@ export interface TypingAudioControlsProps {
   hasVoiceWarning: boolean;
   typingSoundEnabled: boolean;
   onToggleTypingSound: () => void;
+  speakOnType?: boolean;
+  onToggleSpeakOnType?: () => void;
   autoSpeakNext: boolean;
   onToggleAutoSpeakNext: () => void;
   onPrevSentence?: () => void;
@@ -82,6 +84,8 @@ export default function TypingAudioControls({
   hasVoiceWarning,
   typingSoundEnabled,
   onToggleTypingSound,
+  speakOnType,
+  onToggleSpeakOnType,
   autoSpeakNext,
   onToggleAutoSpeakNext,
   onPrevSentence,
@@ -510,6 +514,27 @@ export default function TypingAudioControls({
             )}
             <span>{typingSoundEnabled ? 'Âm gõ: Bật' : 'Âm gõ: Tắt'}</span>
           </button>
+
+          {/* Bật / Tắt phát âm chữ Hán ngay khi gõ */}
+          {onToggleSpeakOnType && speakOnType !== undefined && (
+            <button
+              type="button"
+              onClick={onToggleSpeakOnType}
+              className={`flex items-center gap-1.5 px-3 py-1.5 rounded-xl border text-xs font-serif transition-colors active:scale-[0.98] touch-manipulation cursor-pointer ${
+                speakOnType
+                  ? 'bg-[#FFF9F3] border-[#B8322D]/40 text-[#B8322D] font-medium'
+                  : 'bg-card border-[#E9DDD1] text-[#243047]/70 hover:text-[#243047]'
+              }`}
+              title="Phát âm tiếng Trung chữ/từ Hán ngay khi chọn qua IME"
+            >
+              {speakOnType ? (
+                <Volume2 className="w-3.5 h-3.5 text-[#B8322D]" />
+              ) : (
+                <VolumeX className="w-3.5 h-3.5 text-[#243047]/50" />
+              )}
+              <span>{speakOnType ? 'Đọc chữ khi gõ: Bật' : 'Đọc chữ khi gõ: Tắt'}</span>
+            </button>
+          )}
 
           {/* Tùy chọn Tự đọc câu mới khi hiển thị */}
           <button

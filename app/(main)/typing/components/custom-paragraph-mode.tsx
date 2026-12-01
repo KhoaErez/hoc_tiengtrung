@@ -38,10 +38,12 @@ import {
   retainUtterance,
   releaseUtterance,
   setSentenceTTSActive,
+  hasChinese,
 } from '@/lib/tts/tts-engine'
 import TypingGeminiModal from './typing-gemini-modal'
 import TypingAudioControls from './typing-audio-controls'
 import TypingTargetViewer from './target-text-viewer'
+import { AudioButton } from '@/components/ui/audio-button'
 import { toast } from 'sonner'
 import {
   FileText,
@@ -191,6 +193,7 @@ export default function CustomParagraphMode({
   const [availableVoices, setAvailableVoices] = useState<SpeechSynthesisVoice[]>([])
   const [hasVoiceWarning, setHasVoiceWarning] = useState<boolean>(false)
   const [autoSpeakNext, setAutoSpeakNext] = useState<boolean>(true)
+  const [speakOnType, setSpeakOnType] = useState<boolean>(true)
 
   const readingModeRef = useRef<'all' | 'sentence' | null>(null)
   const resumeModeRef = useRef<'all' | 'sentence'>('all')
@@ -199,6 +202,7 @@ export default function CustomParagraphMode({
   const sentencesRef = useRef<ChineseSentenceItem[]>([])
   const unifiedSentencesRef = useRef<UnifiedTypingSentence[]>([])
   const autoSpeakNextRef = useRef<boolean>(true)
+  const speakOnTypeRef = useRef<boolean>(true)
   const utteranceIdRef = useRef<number>(0)
   const activeUtteranceRef = useRef<SpeechSynthesisUtterance | null>(null)
   const keepAliveIntervalRef = useRef<NodeJS.Timeout | null>(null)
@@ -234,7 +238,11 @@ export default function CustomParagraphMode({
     setSavedExercises(getCustomExercises())
 
     const prefs = getTypingPreferences()
-    if (prefs.typingSoundEnabled !== undefined) setSoundEnabled(prefs.typingSoundEnabled)
+    const resolvedSound = prefs.typingSoundEnabled ?? prefs.soundEffects ?? true
+    setSoundEnabled(resolvedSound)
+    const resolvedSpeakOnType = prefs.speakOnType !== false
+    setSpeakOnType(resolvedSpeakOnType)
+    speakOnTypeRef.current = resolvedSpeakOnType
     const initialRate = prefs.speechRate || ttsEngine.getRate()
     setSpeechRate(initialRate)
     speechRateRef.current = initialRate
@@ -245,6 +253,7 @@ export default function CustomParagraphMode({
     if (prefs.preferredVoiceURI) {
       setSelectedVoiceURI(prefs.preferredVoiceURI)
       selectedVoiceURIRef.current = prefs.preferredVoiceURI
+      ttsEngine.setVoiceURI(prefs.preferredVoiceURI)
     }
 
     if (typeof window !== 'undefined' && window.speechSynthesis) {
@@ -256,6 +265,7 @@ export default function CustomParagraphMode({
           if (!selectedVoiceURIRef.current) {
             setSelectedVoiceURI(voices[0].voiceURI)
             selectedVoiceURIRef.current = voices[0].voiceURI
+            ttsEngine.setVoiceURI(voices[0].voiceURI)
           }
         } else {
           const allVoices = window.speechSynthesis.getVoices()
@@ -406,6 +416,7 @@ export default function CustomParagraphMode({
         window.speechSynthesis.cancel()
       } catch {}
     }
+    ttsEngine.stop()
   }, [clearKeepAlive])
 
   // Dừng hoàn toàn phát âm thanh và xóa highlight
@@ -480,6 +491,7 @@ export default function CustomParagraphMode({
       }
 
       // Gọi cancel() trước mỗi lần phát mới để triệt tiêu chồng chéo âm thanh
+      const hadHardwareSpeech = Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending)
       cancelSpeechHardware()
       setSentenceTTSActive(true)
 
@@ -506,8 +518,7 @@ export default function CustomParagraphMode({
         setSpeechHighlightRange(null)
       }
 
-      // Độ trễ vi mô (20ms) sau cancel() cho IPC audio driver của Chromium
-      setTimeout(() => {
+      const dispatchUtterance = () => {
         if (currentUtteranceId !== utteranceIdRef.current) return
 
         try {
@@ -634,7 +645,7 @@ export default function CustomParagraphMode({
             setSentenceTTSActive(false)
           }
 
-          utterance.onerror = (e) => {
+          utterance.onerror = () => {
             if (boundaryFallbackTimerRef.current) {
               clearTimeout(boundaryFallbackTimerRef.current)
               boundaryFallbackTimerRef.current = null
@@ -646,9 +657,8 @@ export default function CustomParagraphMode({
             clearKeepAlive()
 
             if (currentUtteranceId !== utteranceIdRef.current) return
-            if (e.error !== 'interrupted' && e.error !== 'canceled') {
-              stopSpeech()
-            }
+            // Luôn reset trạng thái khi utterance hiện hành gặp lỗi/gián đoạn ngoài ý muốn để tránh kẹt sentenceTTSActive
+            stopSpeech()
           }
 
           if (window.speechSynthesis.paused) {
@@ -662,7 +672,14 @@ export default function CustomParagraphMode({
           console.error('Lỗi khi kích hoạt phát âm custom mode:', err)
           stopSpeech()
         }
-      }, 20)
+      }
+
+      if (hadHardwareSpeech) {
+        // Độ trễ vi mô (20ms) sau cancel() cho IPC audio driver của Chromium
+        setTimeout(dispatchUtterance, 20)
+      } else {
+        dispatchUtterance()
+      }
     },
     [cancelSpeechHardware, stopSpeech, clearKeepAlive, startKeepAlive]
   )
@@ -682,6 +699,17 @@ export default function CustomParagraphMode({
     pausedUtf16OffsetRef.current = 0
     startSpeechUtterance({ mode: 'all', startUtf16Offset: 0 })
   }, [currentText, availableVoices, startSpeechUtterance])
+
+  const handlePlaySentenceAtIndex = useCallback(
+    (sentenceIdx: number) => {
+      if (chineseSentences.length === 0) return
+      const clampedIdx = Math.min(Math.max(0, sentenceIdx), chineseSentences.length - 1)
+      setIsAudioFinished(false)
+      setAudioSentenceIndex(clampedIdx)
+      startSpeechUtterance({ mode: 'sentence', targetSentenceIdx: clampedIdx })
+    },
+    [chineseSentences, startSpeechUtterance]
+  )
 
   const handlePlayCurrentSentence = useCallback(() => {
     if (chineseSentences.length === 0) return
@@ -752,6 +780,7 @@ export default function CustomParagraphMode({
   const handleVoiceChange = (uri: string) => {
     setSelectedVoiceURI(uri)
     selectedVoiceURIRef.current = uri
+    ttsEngine.setVoiceURI(uri)
     saveTypingPreferences({ preferredVoiceURI: uri })
 
     if (speechStatus === 'playing') {
@@ -768,6 +797,13 @@ export default function CustomParagraphMode({
     const nextVal = !soundEnabled
     setSoundEnabled(nextVal)
     saveTypingPreferences({ typingSoundEnabled: nextVal, soundEffects: nextVal })
+  }
+
+  const handleToggleSpeakOnType = () => {
+    const nextVal = !speakOnType
+    setSpeakOnType(nextVal)
+    speakOnTypeRef.current = nextVal
+    saveTypingPreferences({ speakOnType: nextVal })
   }
 
   const handleToggleAutoSpeakNext = () => {
@@ -1124,9 +1160,9 @@ export default function CustomParagraphMode({
         // Tự động kích hoạt đọc câu tiếp theo khi gõ xong ký tự cuối cùng của câu hiện tại (ở cả 2 chế độ)
         startSpeechUtterance({ mode: 'sentence', targetSentenceIdx: lastCompleted.index + 1 })
       } else {
-        // Phát âm (TTS) chữ Hán vừa được chọn ngay lập tức (chỉ khi không đang đọc toàn bài/câu)
+        // Phát âm (TTS) chữ Hán vừa được chọn ngay lập tức (tách biệt với tiếng click beep, chỉ tắt khi speakOnType = false)
         const newlyTypedText = nextCpChars.slice(prevCpLen).join('')
-        if (soundEnabled && newlyTypedText.trim() && speechStatusRef.current !== 'playing') {
+        if (speakOnTypeRef.current && newlyTypedText.trim() && speechStatusRef.current !== 'playing') {
           speakChineseCharacter(newlyTypedText, selectedVoiceURIRef.current, speechRateRef.current)
         }
       }
@@ -1529,7 +1565,16 @@ export default function CustomParagraphMode({
                         <span>Xóa</span>
                       </button>
 
-                      <div className="flex items-center gap-2">
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {hasChinese(ex.content) && (
+                          <AudioButton
+                            text={ex.content}
+                            id={`custom-saved-${ex.id}`}
+                            size="sm"
+                            variant="outline"
+                            tooltip="Nghe phát âm bài này"
+                          />
+                        )}
                         <Button
                           size="sm"
                           variant="outline"
@@ -1586,13 +1631,27 @@ export default function CustomParagraphMode({
             <span>Danh sách bài</span>
           </Button>
 
-          <div className="border-l border-border pl-3">
-            <h3 className="font-serif font-bold text-sm md:text-base text-title truncate max-w-xs md:max-w-md">
-              {currentTitle}
-            </h3>
-            <p className="text-[11px] text-muted font-serif">
-              {evaluation.targetChars.length} ký tự mục tiêu • {currentText ? currentText.split('\n').length : 0} dòng
-            </p>
+          <div className="border-l border-border pl-3 flex items-center gap-2 min-w-0">
+            <div className="min-w-0">
+              <h3 className="font-serif font-bold text-sm md:text-base text-title truncate max-w-xs md:max-w-md">
+                {currentTitle}
+              </h3>
+              <p className="text-[11px] text-muted font-serif">
+                {evaluation.targetChars.length} ký tự mục tiêu • {currentText ? currentText.split('\n').length : 0} dòng
+              </p>
+            </div>
+            {hasChinese(currentText) && (
+              <AudioButton
+                text={currentText}
+                id={`custom-practice-${currentExerciseId || 'active'}`}
+                size="sm"
+                variant="subtle"
+                showLabel
+                label="Nghe bài"
+                tooltip="Nghe phát âm văn bản đang luyện"
+                onBeforePlay={stopSpeech}
+              />
+            )}
           </div>
         </div>
 
@@ -1794,6 +1853,8 @@ export default function CustomParagraphMode({
         hasVoiceWarning={hasVoiceWarning}
         typingSoundEnabled={soundEnabled}
         onToggleTypingSound={handleToggleTypingSound}
+        speakOnType={speakOnType}
+        onToggleSpeakOnType={handleToggleSpeakOnType}
         autoSpeakNext={autoSpeakNext}
         onToggleAutoSpeakNext={handleToggleAutoSpeakNext}
         onPrevSentence={handlePrevSentenceAudio}
@@ -1817,6 +1878,8 @@ export default function CustomParagraphMode({
         isCompleted={isCompleted}
         activeCharRef={activeCharRef}
         activeCardRef={activeCardRef}
+        onPlaySentence={handlePlaySentenceAtIndex}
+        onStopSentence={stopSpeech}
       />
 
       {/* 4. KHU VỰC NHẬP LIỆU ĐÁNH MÁY (TYPING AREA) */}

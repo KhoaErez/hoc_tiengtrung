@@ -234,13 +234,51 @@ import { ttsEngine, retainUtterance, releaseUtterance, isSentenceTTSActive } fro
 
 let typingUtteranceId = 0;
 
+/**
+ * Lọc chuỗi chữ Hán vừa gõ để phát âm ngay lập tức.
+ * Trả về chuỗi rỗng nếu chỉ là dấu câu, khoảng trắng hoặc chữ Latinh
+ * để tránh gọi speechSynthesis.cancel() làm ngắt chữ Hán vừa mới gõ trước đó.
+ */
+export function extractSpeakableChinese(rawText: string): string {
+  if (!rawText || typeof rawText !== 'string') return '';
+  if (!/[\u4e00-\u9fa5\u3400-\u4dbf]/.test(rawText)) return '';
+  const trimmed = rawText
+    .replace(/^[。，、！？；：“”‘’（）《》【】.,!?;:"'()\[\]\s]+/, '')
+    .replace(/[。，、！？；：“”‘’（）《》【】.,!?;:"'()\[\]\s]+$/, '')
+    .trim();
+  return /[\u4e00-\u9fa5\u3400-\u4dbf]/.test(trimmed) ? trimmed : '';
+}
+
+/**
+ * Phát âm phần chữ Hán vừa mới gõ thêm khi người dùng xác nhận IME hoặc gõ phím.
+ * Trả về id phát âm (hoặc 0 nếu bị bỏ qua do xóa ký tự / chỉ gõ dấu câu / đang đọc cả câu).
+ */
+export function speakNewlyCommittedChinese(
+  prevText: string,
+  nextText: string,
+  options?: {
+    speakOnType?: boolean;
+    voiceURI?: string;
+    rate?: number;
+    isSentencePlaying?: boolean;
+  }
+): number {
+  if (options?.speakOnType === false || options?.isSentencePlaying) return 0;
+  const prevChars = Array.from(prevText || '');
+  const nextChars = Array.from(nextText || '');
+  if (nextChars.length <= prevChars.length) return 0;
+  const delta = nextChars.slice(prevChars.length).join('');
+  return speakChineseCharacter(delta, options?.voiceURI, options?.rate);
+}
+
 export function speakChineseCharacter(
   text: string,
   voiceURI?: string,
   rate?: number
 ): number {
   if (typeof window === 'undefined' || !window.speechSynthesis) return 0;
-  if (!text || !text.trim()) return 0;
+  const speakableText = extractSpeakableChinese(text);
+  if (!speakableText) return 0;
 
   // Nếu đang trong phiên đọc câu/đoạn văn (TTS Sentence/Paragraph Mode),
   // TUYỆT ĐỐI KHÔNG cancel hoặc phát đè lên làm ngắt quãng câu đang đọc!
@@ -250,10 +288,13 @@ export function speakChineseCharacter(
 
   try {
     const currentId = ++typingUtteranceId;
-    window.speechSynthesis.cancel();
+    const hadActiveSpeech = Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending);
+    if (hadActiveSpeech) {
+      window.speechSynthesis.cancel();
+    }
 
     const effectiveRate = typeof rate === 'number' && !isNaN(rate) ? rate : ttsEngine.getRate();
-    const utterance = new SpeechSynthesisUtterance(text);
+    const utterance = new SpeechSynthesisUtterance(speakableText);
     utterance.lang = 'zh-CN';
     utterance.rate = Math.max(0.5, Math.min(2.0, effectiveRate));
 
@@ -271,8 +312,7 @@ export function speakChineseCharacter(
       releaseUtterance(utterance);
     };
 
-    // Độ trễ vi mô để bảo đảm cancel() trước đó đã hoàn tất trong IPC audio engine
-    setTimeout(() => {
+    const dispatchSpeak = () => {
       if (currentId !== typingUtteranceId) {
         releaseUtterance(utterance);
         return;
@@ -283,7 +323,14 @@ export function speakChineseCharacter(
         } catch {}
       }
       window.speechSynthesis.speak(utterance);
-    }, 20);
+    };
+
+    if (hadActiveSpeech) {
+      // Độ trễ vi mô khi vừa gọi cancel() cho IPC audio engine trên Chromium
+      setTimeout(dispatchSpeak, 20);
+    } else {
+      dispatchSpeak();
+    }
 
     return currentId;
   } catch {

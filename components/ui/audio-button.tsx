@@ -25,6 +25,8 @@ export interface AudioButtonProps {
   tooltip?: string
   /** Class tùy biến thêm */
   className?: string
+  /** Callback ngay trước khi bắt đầu phát (dùng để dừng luồng đọc bên ngoài trước khi speak) */
+  onBeforePlay?: () => void
   /** Callback khi bắt đầu phát */
   onPlayStart?: () => void
   /** Callback khi kết thúc phát */
@@ -41,6 +43,7 @@ export const AudioButton = React.memo(function AudioButton({
   label = 'Nghe',
   tooltip,
   className = '',
+  onBeforePlay,
   onPlayStart,
   onPlayEnd,
 }: AudioButtonProps) {
@@ -101,6 +104,8 @@ export const AudioButton = React.memo(function AudioButton({
     if (!text || !text.trim()) {
       return
     }
+
+    onBeforePlay?.()
 
     // Kiểm tra xem thiết bị có giọng đọc tiếng Trung hay không
     if (!ttsEngine.hasChineseVoices() && ttsEngine.getVoices().length > 0) {

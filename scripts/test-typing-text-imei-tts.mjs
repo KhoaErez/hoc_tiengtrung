@@ -86,6 +86,14 @@ const { formatFriendlyLessonName } = loadTsModule(
   path.join(rootDir, 'app', '(main)', 'typing', 'components', 'typing-resume-card.tsx')
 )
 
+const { extractSpeakableChinese, speakNewlyCommittedChinese } = loadTsModule(
+  path.join(rootDir, 'lib', 'typing-sound.ts')
+)
+
+const { sanitizeChineseText } = loadTsModule(
+  path.join(rootDir, 'lib', 'tts', 'tts-engine.ts')
+)
+
 let passed = 0
 let failed = 0
 
@@ -357,6 +365,39 @@ console.log('\n📌 Nhóm 6: Dữ liệu dự phòng & Auto-fallback Dịch Vi�
       hskLevel: 1,
     }) === 'HSK 1 · Bài 1: Xin chào',
     'formatFriendlyLessonName giữ nguyên tên bài học rõ ràng và kèm tiền tố HSK'
+  )
+}
+
+// -----------------------------------------------------------------
+// 7. TEST PRONUNCIATION SANITIZATION & TYPO-SAFE SPEAK HELPERS
+// -----------------------------------------------------------------
+console.log('\n📌 Nhóm 7: Lọc văn bản phát âm & Bảo vệ phát âm khi gõ IME')
+{
+  assert(
+    extractSpeakableChinese('你好。') === '你好',
+    'extractSpeakableChinese tách sạch dấu câu cuối ("你好。" -> "你好")'
+  )
+  assert(
+    extractSpeakableChinese('。') === '' &&
+      extractSpeakableChinese('   ,!? ') === '' &&
+      extractSpeakableChinese('nihao') === '',
+    'Dấu câu đơn lẻ hoặc chữ Latinh trả về rỗng để không ngắt ngang phát âm từ vừa gõ'
+  )
+  assert(
+    extractSpeakableChinese('2026年，你好！') === '2026年，你好',
+    'Chuỗi hỗn hợp có chữ Hán giữ nguyên phần phát âm hợp lệ'
+  )
+  assert(
+    sanitizeChineseText('高兴 [gāoxìng]') === '高兴',
+    'sanitizeChineseText lọc bỏ phiên âm trong ngoặc vuông cho HSK focus word'
+  )
+  assert(
+    speakNewlyCommittedChinese('你好', '你', { speakOnType: true }) === 0,
+    'speakNewlyCommittedChinese không phát âm lại khi người dùng xóa ký tự (Backspace)'
+  )
+  assert(
+    speakNewlyCommittedChinese('你好', '你好吗', { speakOnType: false }) === 0,
+    'speakNewlyCommittedChinese tôn trọng tùy chọn speakOnType = false'
   )
 }
 

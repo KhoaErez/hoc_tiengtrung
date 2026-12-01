@@ -149,6 +149,7 @@ class ChineseTTSEngine {
   private activeOnEndCallback: (() => void) | null = null
   private activeOnErrorCallback: ((err: unknown) => void) | null = null
   private sessionEpoch: number = 0
+  private voicesListenerAttached = false
 
   private constructor() {
     if (typeof window !== 'undefined') {
@@ -158,6 +159,13 @@ class ChineseTTSEngine {
           const parsed = parseFloat(savedRate)
           if (!isNaN(parsed) && parsed >= 0.5 && parsed <= 2.0) {
             this.rate = parsed
+          }
+        }
+        const rawTypingPrefs = localStorage.getItem('typing_practice_preferences')
+        if (rawTypingPrefs) {
+          const parsedPrefs = JSON.parse(rawTypingPrefs) as { preferredVoiceURI?: string }
+          if (parsedPrefs?.preferredVoiceURI) {
+            this.selectedVoiceURI = parsedPrefs.preferredVoiceURI
           }
         }
       } catch {}
@@ -246,11 +254,14 @@ class ChineseTTSEngine {
     }
 
     update()
-    try {
-      window.speechSynthesis.addEventListener('voiceschanged', update)
-    } catch {
-      if (window.speechSynthesis.onvoiceschanged !== undefined) {
-        window.speechSynthesis.onvoiceschanged = update
+    if (!this.voicesListenerAttached) {
+      this.voicesListenerAttached = true
+      try {
+        window.speechSynthesis.addEventListener('voiceschanged', update)
+      } catch {
+        if (window.speechSynthesis.onvoiceschanged !== undefined) {
+          window.speechSynthesis.onvoiceschanged = update
+        }
       }
     }
   }
@@ -442,7 +453,10 @@ class ChineseTTSEngine {
         return
       }
 
-      // 1. Luôn dừng âm thanh trước đó để không bị lồng tiếng
+      // 1. Luôn dừng âm thanh trước đó nếu đang phát để không bị lồng tiếng
+      const hadActiveSpeech = Boolean(
+        window.speechSynthesis.speaking || window.speechSynthesis.pending || this.status !== 'idle'
+      )
       this.stop()
 
       const currentEpoch = this.sessionEpoch
@@ -520,15 +534,27 @@ class ChineseTTSEngine {
           resolve(false)
         }
 
-        // Độ trễ vi mô (15ms) để bảo đảm cancel() trước đó đã hoàn tất trên Chromium
-        setTimeout(() => {
-          if (currentEpoch !== this.sessionEpoch) return
+        const dispatchSpeak = () => {
+          if (currentEpoch !== this.sessionEpoch) {
+            releaseUtterance(utterance)
+            return
+          }
           if (window.speechSynthesis.paused) {
-            window.speechSynthesis.resume()
+            try {
+              window.speechSynthesis.resume()
+            } catch {}
           }
           this.currentUtterance = utterance
           window.speechSynthesis.speak(utterance)
-        }, 15)
+        }
+
+        if (hadActiveSpeech) {
+          // Độ trễ vi mô (15ms) để bảo đảm cancel() trước đó đã hoàn tất trên Chromium
+          setTimeout(dispatchSpeak, 15)
+        } else {
+          // Khi hàng đợi rỗi, gọi đồng bộ để giữ trọn user activation (iOS Safari / Chrome mobile)
+          dispatchSpeak()
+        }
       } catch (error) {
         if (currentEpoch !== this.sessionEpoch) return
         console.error('Lỗi khi kích hoạt SpeechSynthesis:', error)

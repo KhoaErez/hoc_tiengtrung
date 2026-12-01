@@ -21,6 +21,8 @@ import {
   retainUtterance,
   releaseUtterance,
   setSentenceTTSActive,
+  hasChinese,
+  sanitizeChineseText,
 } from '@/lib/tts/tts-engine'
 import {
   ChineseSentenceItem,
@@ -611,6 +613,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
     if (p.preferredVoiceURI) {
       setSelectedVoiceURI(p.preferredVoiceURI)
       selectedVoiceURIRef.current = p.preferredVoiceURI
+      ttsEngine.setVoiceURI(p.preferredVoiceURI)
     }
     if (p.autoSpeakNext !== undefined) {
       autoSpeakNextRef.current = p.autoSpeakNext
@@ -629,6 +632,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
       if (v.length > 0 && !selectedVoiceURIRef.current) {
         setSelectedVoiceURI(v[0].voiceURI)
         selectedVoiceURIRef.current = v[0].voiceURI
+        ttsEngine.setVoiceURI(v[0].voiceURI)
       }
     }
     updateVoices()
@@ -804,6 +808,8 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
       customTargetText?: string
       customSentences?: ChineseSentenceItem[]
       expectedEpoch?: number
+      isAutoSpeak?: boolean
+      onSpeechStarted?: () => void
     }) => {
       if (typeof window === 'undefined' || !window.speechSynthesis) return
 
@@ -846,6 +852,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
       }
 
       const thisEpoch = options.expectedEpoch ?? currentCardEpochRef.current
+      const hadHardwareSpeech = Boolean(window.speechSynthesis.speaking || window.speechSynthesis.pending)
       // Hủy mọi âm thanh cũ bằng speechSynthesis.cancel() trước khi phát mới
       cancelSpeechHardware()
       setSentenceTTSActive(true)
@@ -874,8 +881,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
         setSpeechHighlightRange(null)
       }
 
-      // Độ trễ vi mô (25ms) sau cancel() để triệt tiêu Race Condition trong audio driver
-      setTimeout(() => {
+      const dispatchUtterance = () => {
         if (currentUtteranceId !== utteranceIdRef.current) return
         if (thisEpoch !== currentCardEpochRef.current) return
 
@@ -897,6 +903,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
           utterance.onstart = () => {
             if (currentUtteranceId !== utteranceIdRef.current) return
             if (thisEpoch !== currentCardEpochRef.current) return
+            options.onSpeechStarted?.()
             speechStatusRef.current = 'playing'
             setSpeechStatus('playing')
             startKeepAlive()
@@ -1020,8 +1027,12 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
 
             if (e.error !== 'interrupted' && e.error !== 'canceled') {
               console.warn('SpeechSynthesis error:', e.error)
-              stopSpeech()
             }
+            if (options.isAutoSpeak) {
+              lastAutoSpokenExerciseIdRef.current = null
+            }
+            // Luôn dọn trạng thái khi utterance hiện hành dừng bất ngờ để tránh kẹt cờ sentenceTTSActive
+            stopSpeech()
           }
 
           if (window.speechSynthesis.paused) {
@@ -1033,9 +1044,20 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
           window.speechSynthesis.speak(utterance)
         } catch (err) {
           console.error('Lỗi khi kích hoạt startSpeechUtterance:', err)
+          if (options.isAutoSpeak) {
+            lastAutoSpokenExerciseIdRef.current = null
+          }
           stopSpeech()
         }
-      }, 25)
+      }
+
+      if (hadHardwareSpeech) {
+        // Độ trễ vi mô (25ms) sau cancel() để triệt tiêu Race Condition trong audio driver
+        setTimeout(dispatchUtterance, 25)
+      } else {
+        // Gọi trực tiếp khi hàng đợi trống để bảo toàn user gesture trên iOS / Mobile browser
+        dispatchUtterance()
+      }
     },
     [cancelSpeechHardware, stopSpeech, clearKeepAlive, startKeepAlive]
   )
@@ -1068,7 +1090,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
       return
     }
 
-    lastAutoSpokenExerciseIdRef.current = currentExercise.id
+    const spokenExerciseId = currentExercise.id
 
     stopSpeech()
     const thisEpoch = ++currentCardEpochRef.current
@@ -1088,6 +1110,10 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
         customTargetText: cleanedTargetText,
         customSentences: targetSentences,
         expectedEpoch: thisEpoch,
+        isAutoSpeak: true,
+        onSpeechStarted: () => {
+          lastAutoSpokenExerciseIdRef.current = spokenExerciseId
+        },
       })
     }, 120)
 
@@ -1126,6 +1152,25 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
       expectedEpoch: thisEpoch,
     })
   }, [availableVoices, startSpeechUtterance, clearAutoSpeakTimer])
+
+  const handlePlaySentenceAtIndex = useCallback(
+    (sentenceIdx: number) => {
+      clearAutoSpeakTimer()
+      const list = chineseSentencesRef.current
+      if (list.length === 0) return
+
+      const clampedIdx = Math.min(Math.max(0, sentenceIdx), list.length - 1)
+      const thisEpoch = ++currentCardEpochRef.current
+      setIsAudioFinished(false)
+      setAudioSentenceIndex(clampedIdx)
+      startSpeechUtterance({
+        mode: 'sentence',
+        targetSentenceIdx: clampedIdx,
+        expectedEpoch: thisEpoch,
+      })
+    },
+    [startSpeechUtterance, clearAutoSpeakTimer]
+  )
 
   const handlePlayCurrentSentence = useCallback(() => {
     clearAutoSpeakTimer()
@@ -1216,6 +1261,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
   const handleVoiceChange = (uri: string) => {
     setSelectedVoiceURI(uri)
     selectedVoiceURIRef.current = uri
+    ttsEngine.setVoiceURI(uri)
     const updated = { ...preferences, preferredVoiceURI: uri }
     setPreferences(updated)
     saveTypingPreferences(updated)
@@ -1232,7 +1278,14 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
 
   const handleToggleTypingSound = () => {
     const nextVal = !preferences.soundEffects
-    updatePref('soundEffects', nextVal)
+    const updated = { ...preferences, soundEffects: nextVal, typingSoundEnabled: nextVal }
+    setPreferences(updated)
+    saveTypingPreferences(updated)
+  }
+
+  const handleToggleSpeakOnType = () => {
+    const nextVal = !(preferences.speakOnType !== false)
+    updatePref('speakOnType', nextVal)
   }
 
   const handleToggleAutoSpeakNext = () => {
@@ -1898,21 +1951,27 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
     if (
       preferences.autoSpeakNext &&
       cleanedTargetText &&
-      speechStatus === 'idle' &&
+      speechStatusRef.current === 'idle' &&
       committedInput.length === 0 &&
       !isStarted &&
-      lastAutoSpokenExerciseIdRef.current !== currentExercise?.id
+      currentExercise?.id &&
+      lastAutoSpokenExerciseIdRef.current !== currentExercise.id
     ) {
-      lastAutoSpokenExerciseIdRef.current = currentExercise?.id || null
+      const targetExId = currentExercise.id
+      clearAutoSpeakTimer()
       startSpeechUtterance({
         mode: 'all',
         startUtf16Offset: 0,
         customTargetText: cleanedTargetText,
         customSentences: chineseSentencesRef.current,
         expectedEpoch: currentCardEpochRef.current,
+        isAutoSpeak: true,
+        onSpeechStarted: () => {
+          lastAutoSpokenExerciseIdRef.current = targetExId
+        },
       })
     }
-  }, [preferences.autoSpeakNext, cleanedTargetText, currentExercise?.id, speechStatus, committedInput.length, isStarted, startSpeechUtterance])
+  }, [preferences.autoSpeakNext, cleanedTargetText, currentExercise?.id, committedInput.length, isStarted, clearAutoSpeakTimer, startSpeechUtterance])
 
   // Chuyển thẻ/bài tập và đồng bộ phát âm chuẩn xác nội dung thẻ đích mới nhất (không đọc thẻ cũ)
   const navigateToExercise = useCallback(
@@ -2509,11 +2568,23 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
                             Mục {currentIndex + 1} / {exercises.length}
                           </span>
                         </div>
-                        <h3 className="font-serif font-bold text-sm sm:text-base text-stone-900 dark:text-white mt-0.5 truncate">
-                          {currentIndex === 0 ? 'Từ mục tiêu: ' : 'Câu ví dụ: '}
-                          <span className="font-hanzi text-[#B8322D] font-bold text-lg">{currentExercise?.hanzi}</span>
+                        <h3 className="font-serif font-bold text-sm sm:text-base text-stone-900 dark:text-white mt-0.5 flex items-center gap-2 flex-wrap">
+                          <span>
+                            {currentIndex === 0 ? 'Từ mục tiêu: ' : 'Câu ví dụ: '}
+                            <span className="font-hanzi text-[#B8322D] font-bold text-lg">{currentExercise?.hanzi}</span>
+                          </span>
                           {currentExercise?.pinyin && (
-                            <span className="font-sans font-normal text-xs text-muted ml-2">[{currentExercise.pinyin}]</span>
+                            <span className="font-sans font-normal text-xs text-muted">[{currentExercise.pinyin}]</span>
+                          )}
+                          {currentExercise?.hanzi && hasChinese(currentExercise.hanzi) && (
+                            <AudioButton
+                              text={currentExercise.hanzi}
+                              id={`typing-vocab-banner-${currentExercise.id || currentIndex}`}
+                              size="xs"
+                              variant="subtle"
+                              tooltip="Nghe phát âm"
+                              onBeforePlay={stopSpeech}
+                            />
                           )}
                         </h3>
                       </div>
@@ -2594,7 +2665,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
                           showLabel
                           label="Nghe đọc mẫu"
                           tooltip="Nghe phát âm chuẩn Mandarin"
-                          onPlayStart={stopSpeech}
+                          onBeforePlay={stopSpeech}
                         />
                         <span className="text-[11px] font-sans text-stone-500">
                           {evaluation.totalTargetChars} ký tự
@@ -2719,9 +2790,20 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
             ) : (currentExercise.titleZh || currentExercise.titleVi) ? (
               <div className="border-b border-border/70 pb-3.5 -mt-1">
                 {currentExercise.titleZh && (
-                  <h2 className="text-base md:text-lg font-serif font-bold text-title flex items-center gap-2">
+                  <h2 className="text-base md:text-lg font-serif font-bold text-title flex items-center gap-2 flex-wrap">
                     <BookOpen className="w-4 h-4 text-app-accent flex-shrink-0" />
                     <span>{currentExercise.titleZh}</span>
+                    {hasChinese(currentExercise.titleZh) &&
+                      sanitizeChineseText(currentExercise.titleZh) !== sanitizeChineseText(cleanedTargetText) && (
+                        <AudioButton
+                          text={currentExercise.titleZh}
+                          id={`typing-title-${currentExercise.id || currentIndex}`}
+                          size="xs"
+                          variant="subtle"
+                          tooltip="Nghe phát âm tiêu đề / từ trọng tâm"
+                          onBeforePlay={stopSpeech}
+                        />
+                      )}
                   </h2>
                 )}
                 {currentExercise.titleVi && (
@@ -2844,6 +2926,8 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
                     activeCardRef={activeCardRef}
                     fontSizeClass="text-xl md:text-2xl"
                     fallbackOverallMeaning={currentExercise.meaning}
+                    onPlaySentence={handlePlaySentenceAtIndex}
+                    onStopSentence={stopSpeech}
                   />
                 )
               }
@@ -2911,7 +2995,7 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
                         size="xs"
                         variant="ghost"
                         tooltip="Nghe phát âm tiếng Trung"
-                        onPlayStart={stopSpeech}
+                        onBeforePlay={stopSpeech}
                       />
                     </div>
                   )}
@@ -3757,6 +3841,8 @@ export default function TypingClient({ initialTranslateData }: TypingClientProps
                     hasVoiceWarning={hasVoiceWarning}
                     typingSoundEnabled={Boolean(preferences.soundEffects)}
                     onToggleTypingSound={handleToggleTypingSound}
+                    speakOnType={preferences.speakOnType !== false}
+                    onToggleSpeakOnType={handleToggleSpeakOnType}
                     autoSpeakNext={Boolean(preferences.autoSpeakNext)}
                     onToggleAutoSpeakNext={handleToggleAutoSpeakNext}
                     onPrevSentence={handlePrevSentenceAudio}

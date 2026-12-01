@@ -1,7 +1,7 @@
 'use client'
 
 import React, { Fragment, type MutableRefObject } from 'react'
-import { AlignLeft, EyeOff, Layers, Volume2 } from 'lucide-react'
+import { AlignLeft, EyeOff, Layers, Square, Volume2 } from 'lucide-react'
 import type { IndexedCharMap, StatelessTypingEvaluation } from '@/lib/typing-text-utils'
 import type { TypingDisplayMode, UnifiedTypingSentence } from '@/lib/typing-sentence-model'
 
@@ -24,6 +24,10 @@ export interface TypingTargetViewerProps {
   fontSizeClass?: string
   /** Dùng cho bài mẫu có sẵn khi nghĩa chỉ lưu ở cấp cả đoạn văn */
   fallbackOverallMeaning?: string
+  /** Phát âm trực tiếp câu tại chỉ số sentenceIndex */
+  onPlaySentence?: (sentenceIndex: number) => void
+  /** Dừng phát âm câu đang đọc */
+  onStopSentence?: () => void
 }
 
 export default function TypingTargetViewer({
@@ -44,6 +48,8 @@ export default function TypingTargetViewer({
   activeCardRef,
   fontSizeClass = 'text-lg md:text-xl',
   fallbackOverallMeaning,
+  onPlaySentence,
+  onStopSentence,
 }: TypingTargetViewerProps) {
   // Render duy nhất một ký tự Unicode theo global code-point index (`cpIdx`)
   const renderCharSpan = (cpIdx: number) => {
@@ -234,24 +240,64 @@ export default function TypingTargetViewer({
                       : 'bg-page/75 border-border/80'
                   }`}
                 >
-                  {/* Huy hiệu trạng thái câu (Đang gõ / Đang đọc) */}
-                  {(isSentenceActive || isSpeaking) && (
+                  {/* Huy hiệu trạng thái câu (Đang gõ / Đang đọc) & Nút nghe câu trực tiếp */}
+                  {(isSentenceActive || isSpeaking || onPlaySentence) && (
                     <div className="flex items-center justify-between gap-2 pb-0.5 flex-wrap">
-                      {isSentenceActive && (
-                        <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-sans font-bold bg-[#B8322D]/10 text-[#B8322D] border border-[#B8322D]/25">
-                          <span className="w-1.5 h-1.5 rounded-full bg-[#B8322D] animate-pulse" />
-                          <span>Câu {sIdx + 1}/{sentences.length} • Đang gõ</span>
-                        </span>
-                      )}
-
-                      {isSpeaking && (
-                        <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-sans text-xs font-bold animate-pulse ml-auto">
-                          <Volume2 className="w-3.5 h-3.5 animate-bounce shrink-0" />
-                          <span>
-                            Đang đọc câu {sIdx + 1}
-                            {spokenPhrase ? `: "${spokenPhrase}"` : '...'}
+                      <div className="flex items-center gap-2 flex-wrap">
+                        {isSentenceActive ? (
+                          <span className="inline-flex items-center gap-1.5 px-2 py-0.5 rounded-md text-[10px] font-sans font-bold bg-[#B8322D]/10 text-[#B8322D] border border-[#B8322D]/25">
+                            <span className="w-1.5 h-1.5 rounded-full bg-[#B8322D] animate-pulse" />
+                            <span>Câu {sIdx + 1}/{sentences.length} • Đang gõ</span>
                           </span>
-                        </span>
+                        ) : (
+                          <span className="text-[10px] font-sans font-semibold text-muted/80">
+                            Câu {sIdx + 1}/{sentences.length}
+                          </span>
+                        )}
+
+                        {isSpeaking && (
+                          <span className="inline-flex items-center gap-1.5 text-amber-700 dark:text-amber-300 font-sans text-xs font-bold animate-pulse">
+                            <Volume2 className="w-3.5 h-3.5 animate-bounce shrink-0" />
+                            <span>
+                              Đang đọc câu {sIdx + 1}
+                              {spokenPhrase ? `: "${spokenPhrase}"` : '...'}
+                            </span>
+                          </span>
+                        )}
+                      </div>
+
+                      {onPlaySentence && (
+                        <button
+                          type="button"
+                          onClick={(e) => {
+                            e.preventDefault()
+                            e.stopPropagation()
+                            if (isSpeaking) {
+                              onStopSentence?.()
+                            } else {
+                              onPlaySentence(sIdx)
+                            }
+                          }}
+                          className={`inline-flex items-center gap-1 px-2.5 py-1 rounded-lg text-[11px] font-serif font-semibold border transition-all cursor-pointer touch-manipulation shrink-0 ${
+                            isSpeaking
+                              ? 'bg-[#B8322D] text-white border-[#B8322D] shadow-2xs'
+                              : 'bg-white dark:bg-[#202B45] text-stone-700 dark:text-slate-200 border-stone-300 dark:border-white/15 hover:border-[#B8322D] hover:text-[#B8322D]'
+                          }`}
+                          title={isSpeaking ? `Dừng đọc câu ${sIdx + 1}` : `Nghe phát âm câu ${sIdx + 1}`}
+                          aria-label={isSpeaking ? `Dừng đọc câu ${sIdx + 1}` : `Nghe phát âm câu ${sIdx + 1}`}
+                        >
+                          {isSpeaking ? (
+                            <>
+                              <Square className="w-3 h-3 fill-current shrink-0" />
+                              <span>Dừng</span>
+                            </>
+                          ) : (
+                            <>
+                              <Volume2 className="w-3.5 h-3.5 text-[#B8322D] shrink-0" />
+                              <span>Nghe câu</span>
+                            </>
+                          )}
+                        </button>
                       )}
                     </div>
                   )}
@@ -360,19 +406,43 @@ export default function TypingTargetViewer({
       ) : (
         /* CHẾ ĐỘ 2: CẢ ĐOẠN DÀI (TẬP TRUNG GÕ - Ẩn Pinyin & Dịch, đồng bộ hoàn toàn với TTS highlight & Auto-scroll) */
         <div className="space-y-2">
-          {speakingSentenceIndex !== null && sentences[speakingSentenceIndex] && (
-            <div className="p-2.5 rounded-xl bg-app-accent-soft/30 border border-app-accent/30 text-app-accent text-xs font-serif font-bold flex items-center gap-2">
-              <Volume2 className="w-4 h-4 animate-bounce flex-shrink-0" />
-              <span>
-                Đang phát âm câu {speakingSentenceIndex + 1}
-                {speechHighlightRange
-                  ? `: "${evaluation.targetChars
-                      .slice(speechHighlightRange.startCp, speechHighlightRange.endCp)
-                      .join('')}"`
-                  : `: "${sentences[speakingSentenceIndex].chinese}"`}
-              </span>
+          {speakingSentenceIndex !== null && sentences[speakingSentenceIndex] ? (
+            <div className="p-2.5 rounded-xl bg-app-accent-soft/30 border border-app-accent/30 text-app-accent text-xs font-serif font-bold flex items-center justify-between gap-2">
+              <div className="flex items-center gap-2 min-w-0">
+                <Volume2 className="w-4 h-4 animate-bounce flex-shrink-0" />
+                <span className="truncate">
+                  Đang phát âm câu {speakingSentenceIndex + 1}
+                  {speechHighlightRange
+                    ? `: "${evaluation.targetChars
+                        .slice(speechHighlightRange.startCp, speechHighlightRange.endCp)
+                        .join('')}"`
+                    : `: "${sentences[speakingSentenceIndex].chinese}"`}
+                </span>
+              </div>
+              {onStopSentence && (
+                <button
+                  type="button"
+                  onClick={onStopSentence}
+                  className="inline-flex items-center gap-1 px-2 py-0.5 rounded-md bg-white/90 text-[#B8322D] border border-[#B8322D]/30 text-[11px] font-bold shrink-0 cursor-pointer"
+                >
+                  <Square className="w-2.5 h-2.5 fill-current" />
+                  <span>Dừng</span>
+                </button>
+              )}
             </div>
-          )}
+          ) : onPlaySentence && sentences.length > 0 ? (
+            <div className="flex items-center justify-between gap-2 px-1 text-[11px] font-serif text-muted">
+              <span>Đoạn văn gồm {sentences.length} câu</span>
+              <button
+                type="button"
+                onClick={() => onPlaySentence(0)}
+                className="inline-flex items-center gap-1 px-2.5 py-1 rounded-lg bg-white dark:bg-[#202B45] border border-stone-300 dark:border-white/15 hover:border-[#B8322D] text-stone-700 dark:text-slate-200 hover:text-[#B8322D] font-semibold transition-colors cursor-pointer"
+              >
+                <Volume2 className="w-3.5 h-3.5 text-[#B8322D]" />
+                <span>Nghe từ câu 1</span>
+              </button>
+            </div>
+          ) : null}
           <div
             className={`p-4 md:p-5 rounded-xl bg-page/80 border border-border/80 max-h-72 overflow-y-auto leading-relaxed font-serif ${fontSizeClass} text-title whitespace-pre-wrap select-none no-scrollbar tracking-wide flex flex-wrap items-baseline gap-y-1.5`}
             style={{ fontFamily: 'var(--font-chinese), sans-serif' }}
