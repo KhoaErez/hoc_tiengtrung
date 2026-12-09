@@ -234,10 +234,10 @@ export default function FlashcardClient() {
                   tooltip="Nghe phát âm bộ thủ"
                 />
               </div>
-              <p className="text-lg text-muted font-sans tracking-wide mb-1">
+              <p className="text-lg text-[#B8322D] dark:text-amber-300 font-sans font-semibold tracking-wide mb-1">
                 {currentRadical.pinyin}
               </p>
-              <p className="text-xl font-serif text-title font-medium mb-4">
+              <p className="text-lg font-sans text-stone-600 dark:text-slate-300 font-medium mb-4">
                 {currentRadical.meaning}
               </p>
               {currentRadical.variants.length > 0 && (
@@ -253,20 +253,22 @@ export default function FlashcardClient() {
                   {currentRadical.examples.slice(0, 3).map((ex) => (
                     <div
                       key={ex.hanzi}
-                      className="px-3 py-1.5 bg-page border border-border rounded-lg text-center flex items-center gap-1.5"
+                      className="px-3 py-2 bg-page border border-border rounded-lg text-center flex flex-col items-center gap-0.5 min-w-[78px]"
                     >
-                      <span className="text-lg font-serif text-title" style={{ fontFamily: 'var(--font-chinese), sans-serif' }}>
-                        {ex.hanzi}
-                      </span>
-                      <AudioButton
-                        text={ex.hanzi}
-                        id={`rad-fc-ex-${currentRadical.id}-${ex.hanzi}`}
-                        size="xs"
-                        variant="ghost"
-                        tooltip={`Nghe ${ex.hanzi}`}
-                      />
-                      <span className="text-xs text-muted font-sans">{ex.pinyin}</span>
-                      <span className="text-xs text-body font-serif">{ex.meaning}</span>
+                      <div className="flex items-center gap-1">
+                        <span className="text-lg font-hanzi font-bold text-title" style={{ fontFamily: 'var(--font-chinese), sans-serif' }}>
+                          {ex.hanzi}
+                        </span>
+                        <AudioButton
+                          text={ex.hanzi}
+                          id={`rad-fc-ex-${currentRadical.id}-${ex.hanzi}`}
+                          size="xs"
+                          variant="ghost"
+                          tooltip={`Nghe ${ex.hanzi}`}
+                        />
+                      </div>
+                      <span className="text-xs text-[#B8322D] dark:text-amber-300 font-sans font-medium">{ex.pinyin}</span>
+                      <span className="text-xs text-stone-600 dark:text-slate-300 font-sans">{ex.meaning}</span>
                     </div>
                   ))}
                 </div>

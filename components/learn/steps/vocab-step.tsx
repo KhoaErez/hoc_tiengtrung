@@ -73,7 +73,7 @@ export function VocabStep({
 
         <div className="min-h-[28px] flex items-center justify-center">
           {showPinyin ? (
-            <span className="text-lg sm:text-xl font-sans font-semibold text-[#B91C1C] tracking-wide">
+            <span className="text-lg sm:text-xl font-sans font-semibold text-[#B91C1C] dark:text-amber-300 tracking-wide">
               {vocab.pinyin}
             </span>
           ) : (
@@ -83,7 +83,7 @@ export function VocabStep({
           )}
         </div>
 
-        <p className="text-xl sm:text-2xl font-serif font-bold text-stone-800 dark:text-slate-100">
+        <p className="text-lg sm:text-xl font-sans font-medium text-stone-600 dark:text-slate-300">
           {vocab.meaningVi}
         </p>
 
@@ -154,7 +154,7 @@ export function VocabStep({
         </p>
 
         {showPinyin && (
-          <p className="text-xs sm:text-sm font-sans text-[#B91C1C] font-medium mt-1">
+          <p className="text-xs sm:text-sm font-sans text-[#B91C1C] dark:text-amber-300 font-medium mt-1">
             {vocab.examplePinyin}
           </p>
         )}

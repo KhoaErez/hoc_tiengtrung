@@ -1037,82 +1037,78 @@ export default function HskDashboardClient({
                             key={v.id}
                             className="p-3.5 sm:p-5 rounded-xl sm:rounded-2xl border border-border bg-card hover:border-app-accent/30 transition-all shadow-2xs group"
                           >
-                            <div className="flex flex-col sm:flex-row sm:items-start gap-3 sm:gap-4">
+                            <div className="flex items-start gap-3 sm:gap-4">
+                              <span className="text-xs font-serif text-muted/70 w-6 text-right shrink-0 pt-2">
+                                {itemIndex}
+                              </span>
 
-                              {/* Left: Index & Hanzi & Audio */}
-                              <div className="flex items-center sm:items-start gap-2.5 sm:gap-3 sm:w-44 shrink-0">
-                                <span className="text-xs font-serif text-muted/60 w-6 text-right shrink-0">
-                                  {itemIndex}
-                                </span>
-                                <div className="flex flex-col">
-                                  <div className="flex items-center gap-2">
-                                    <span className="text-2xl sm:text-3xl font-serif font-bold text-title group-hover:text-app-accent transition-colors">
-                                      {v.hanzi}
-                                    </span>
-                                    <AudioButton
-                                      text={v.hanzi}
-                                      id={`topic-v-${v.id}`}
-                                      size="xs"
-                                      variant="ghost"
-                                      tooltip="Phát âm từ vựng"
-                                    />
+                              <div className="flex-1 min-w-0 space-y-3">
+                                {/* 1. Từ vựng chính: Tiếng Trung → Pinyin → Nghĩa tiếng Việt */}
+                                <div className="space-y-1">
+                                  <div className="flex items-center justify-between gap-2 flex-wrap">
+                                    <div className="flex items-center gap-2.5 flex-wrap">
+                                      <span className="text-2xl sm:text-3xl font-hanzi font-bold text-title group-hover:text-app-accent transition-colors leading-tight">
+                                        {v.hanzi}
+                                      </span>
+                                      <AudioButton
+                                        text={v.hanzi}
+                                        id={`topic-v-${v.id}`}
+                                        size="xs"
+                                        variant="ghost"
+                                        tooltip="Phát âm từ vựng"
+                                      />
+                                    </div>
+                                    {v.word_type && (
+                                      <span className="px-2 py-0.5 rounded-full text-[11px] font-sans font-medium bg-app-accent/10 text-app-accent border border-app-accent/20">
+                                        {v.word_type}
+                                      </span>
+                                    )}
                                   </div>
-                                  <span className="text-xs sm:text-sm font-sans text-app-accent/80 tracking-wide mt-0.5">
+                                  <p className="text-sm sm:text-base font-sans font-semibold text-[#B8322D] dark:text-amber-300 tracking-wide">
                                     {v.pinyin}
-                                  </span>
-                                </div>
-                              </div>
-
-                              {/* Right: Meaning & Example Sentences */}
-                              <div className="flex-1 min-w-0 sm:border-l sm:border-border sm:pl-5 space-y-2.5 pt-2 sm:pt-0">
-                                <div className="flex items-center justify-between gap-2 flex-wrap">
-                                  <p className="text-sm sm:text-base font-serif font-medium text-title">
+                                  </p>
+                                  <p className="text-sm sm:text-base font-sans text-stone-600 dark:text-slate-300 leading-relaxed pt-0.5">
                                     {v.meaning_vi}
                                   </p>
-                                  {v.word_type && (
-                                    <span className="px-2 py-0.5 rounded-full text-[11px] font-sans font-medium bg-app-accent/10 text-app-accent border border-app-accent/20">
-                                      {v.word_type}
-                                    </span>
-                                  )}
                                 </div>
 
-                                {/* Multi-Example Sentences List */}
+                                {/* 2. Câu ví dụ: Tiếng Trung → Pinyin → Nghĩa tiếng Việt */}
                                 {v.examples && v.examples.length > 0 ? (
-                                  <div className="space-y-2 mt-2">
+                                  <div className="space-y-2 pt-1">
                                     {v.examples.map((ex, exIdx) => {
                                       const isBasic = ex.difficulty_level === 'basic' || exIdx === 0
                                       return (
                                         <div
                                           key={ex.id || `ex-${v.id}-${exIdx}`}
-                                          className="p-3 rounded-xl bg-page/70 border border-border/80 space-y-1.5 transition-colors hover:border-app-accent/30"
+                                          className="p-3 sm:p-3.5 rounded-xl bg-page/70 border border-border/80 space-y-1 transition-colors hover:border-app-accent/30"
                                         >
-                                          <div className="flex items-center justify-between gap-2">
-                                            <div className="flex items-center gap-2 flex-wrap">
-                                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold uppercase tracking-wider ${isBasic
+                                          <div className="flex items-start justify-between gap-2">
+                                            <span className="text-base sm:text-lg font-hanzi text-title font-medium leading-snug">
+                                              {ex.chinese}
+                                            </span>
+                                            <div className="flex items-center gap-1.5 shrink-0 pt-0.5">
+                                              <span className={`px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold uppercase tracking-wider hidden sm:inline-flex ${isBasic
                                                   ? 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20'
                                                   : 'bg-amber-500/10 text-amber-700 dark:text-amber-400 border border-amber-500/20'
                                                 }`}>
-                                                {isBasic ? 'Ví dụ 1 (Cơ bản)' : 'Ví dụ 2 (Ứng dụng)'}
+                                                {isBasic ? 'Cơ bản' : 'Ứng dụng'}
                                               </span>
-                                              <span className="text-sm sm:text-base font-serif text-title font-medium">
-                                                {ex.chinese}
-                                              </span>
+                                              <AudioButton
+                                                text={ex.chinese}
+                                                id={`topic-ex-${v.id}-${exIdx}`}
+                                                size="xs"
+                                                variant="subtle"
+                                                tooltip="Nghe câu ví dụ"
+                                              />
                                             </div>
-                                            <AudioButton
-                                              text={ex.chinese}
-                                              id={`topic-ex-${v.id}-${exIdx}`}
-                                              size="xs"
-                                              variant="subtle"
-                                              tooltip="Nghe câu ví dụ"
-                                            />
                                           </div>
                                           {ex.pinyin && (
-                                            <p className="text-xs font-sans text-muted tracking-wide pl-0.5">
+                                            <p className="text-xs sm:text-sm font-sans font-medium text-[#B8322D] dark:text-amber-300 tracking-wide">
                                               {ex.pinyin}
                                             </p>
                                           )}
                                           {ex.meaning_vi && (
-                                            <p className="text-xs sm:text-sm font-serif text-body italic pl-0.5">
+                                            <p className="text-xs sm:text-sm font-sans text-stone-600 dark:text-slate-300 leading-relaxed">
                                               {ex.meaning_vi}
                                             </p>
                                           )}
@@ -1121,16 +1117,11 @@ export default function HskDashboardClient({
                                     })}
                                   </div>
                                 ) : v.example_hanzi ? (
-                                  <div className="p-3 rounded-xl bg-page/70 border border-border/80 space-y-1 mt-2">
-                                    <div className="flex items-center justify-between gap-2">
-                                      <div className="flex items-center gap-2">
-                                        <span className="px-1.5 py-0.5 rounded text-[10px] font-sans font-semibold bg-emerald-500/10 text-emerald-700 dark:text-emerald-400 border border-emerald-500/20">
-                                          Ví dụ
-                                        </span>
-                                        <span className="text-sm sm:text-base font-serif text-title font-medium">
-                                          {v.example_hanzi}
-                                        </span>
-                                      </div>
+                                  <div className="p-3 sm:p-3.5 rounded-xl bg-page/70 border border-border/80 space-y-1 pt-2">
+                                    <div className="flex items-start justify-between gap-2">
+                                      <span className="text-base sm:text-lg font-hanzi text-title font-medium leading-snug">
+                                        {v.example_hanzi}
+                                      </span>
                                       <AudioButton
                                         text={v.example_hanzi}
                                         id={`topic-ex-${v.id}`}
@@ -1140,24 +1131,23 @@ export default function HskDashboardClient({
                                       />
                                     </div>
                                     {v.example_pinyin && (
-                                      <p className="text-xs font-sans text-muted tracking-wide">
+                                      <p className="text-xs sm:text-sm font-sans font-medium text-[#B8322D] dark:text-amber-300 tracking-wide">
                                         {v.example_pinyin}
                                       </p>
                                     )}
                                     {v.example_vi && (
-                                      <p className="text-xs sm:text-sm font-serif text-body italic">
+                                      <p className="text-xs sm:text-sm font-sans text-stone-600 dark:text-slate-300 leading-relaxed">
                                         {v.example_vi}
                                       </p>
                                     )}
                                   </div>
                                 ) : (
-                                  <div className="p-2.5 rounded-xl bg-page/40 border border-dashed border-border/60 text-xs text-muted font-serif italic mt-2 flex items-center gap-1.5">
+                                  <div className="p-2.5 rounded-xl bg-page/40 border border-dashed border-border/60 text-xs text-muted font-serif italic mt-1 flex items-center gap-1.5">
                                     <Clock className="w-3.5 h-3.5 text-muted/60 shrink-0" />
                                     <span>Câu ví dụ thực tế đang được đồng bộ hóa...</span>
                                   </div>
                                 )}
                               </div>
-
                             </div>
                           </div>
                         )
@@ -1285,11 +1275,13 @@ export default function HskDashboardClient({
                         tooltip="Nghe phát âm"
                       />
                     </div>
-                    <span className="text-xs text-muted mb-1 font-sans">{word.pinyin}</span>
-                    <span className="text-2xl font-serif font-bold text-title group-hover:text-app-accent transition-colors mb-1">
+                    <span className="text-2xl font-hanzi font-bold text-title group-hover:text-app-accent transition-colors">
                       {word.hanzi}
                     </span>
-                    <span className="text-xs text-body font-serif line-clamp-1 px-1">
+                    <span className="text-xs sm:text-sm font-sans font-semibold text-[#B8322D] dark:text-amber-300 mt-0.5">
+                      {word.pinyin}
+                    </span>
+                    <span className="text-xs text-stone-600 dark:text-slate-300 font-sans line-clamp-1 px-1 mt-1">
                       {word.vi}
                     </span>
                   </div>

@@ -557,38 +557,37 @@ export default function SystemLessonReader({
                 </span>
               </div>
 
-              <div className="flex-1 w-full flex flex-col items-center justify-center py-3 space-y-4 text-center">
-                <p className="text-xl sm:text-2xl font-sans tracking-widest text-app-accent font-semibold">
-                  {currentVocab.pinyin}
-                </p>
-
-                <div className="flex items-center justify-center gap-3">
-                  <span className="text-4xl sm:text-5xl font-hanzi font-serif font-bold text-title leading-tight">
-                    {currentVocab.hanzi}
-                  </span>
-                  <div onClick={(e) => e.stopPropagation()}>
-                    <AudioButton
-                      text={currentVocab.hanzi}
-                      id={`fc-back-${currentVocab.id}`}
-                      size="md"
-                      variant="subtle"
-                      tooltip="Nghe lại phát âm"
-                    />
+              <div className="flex-1 w-full flex flex-col items-center justify-center py-3 space-y-3 text-center">
+                {/* 1. Từ vựng chính: Tiếng Trung → Pinyin → Nghĩa tiếng Việt */}
+                <div className="space-y-1.5 flex flex-col items-center">
+                  <div className="flex items-center justify-center gap-3">
+                    <span className="text-4xl sm:text-5xl font-hanzi font-bold text-[#182238] dark:text-white leading-tight">
+                      {currentVocab.hanzi}
+                    </span>
+                    <div onClick={(e) => e.stopPropagation()}>
+                      <AudioButton
+                        text={currentVocab.hanzi}
+                        id={`fc-back-${currentVocab.id}`}
+                        size="md"
+                        variant="subtle"
+                        tooltip="Nghe lại phát âm"
+                      />
+                    </div>
                   </div>
-                </div>
 
-                <div className="bg-app-accent-soft/40 border border-app-accent/20 px-6 py-2 rounded-2xl max-w-md mx-auto shadow-2xs">
-                  <span className="text-lg sm:text-xl font-serif text-title font-bold">
+                  <p className="text-lg sm:text-xl font-sans tracking-wide text-[#B8322D] dark:text-amber-300 font-semibold">
+                    {currentVocab.pinyin}
+                  </p>
+
+                  <p className="text-base sm:text-lg font-sans text-stone-600 dark:text-slate-300 font-medium max-w-md mx-auto pt-0.5 leading-relaxed">
                     {currentVocab.meaning_vi}
-                  </span>
+                  </p>
                 </div>
 
+                {/* 2. Câu ví dụ: Tiếng Trung → Pinyin → Nghĩa tiếng Việt */}
                 {currentVocab.example_hanzi && (
-                  <div className="w-full bg-page border border-border/70 rounded-2xl p-3.5 sm:p-4 max-w-md mx-auto text-center space-y-1">
-                    <p className="text-[11px] font-sans text-muted tracking-wide">
-                      {currentVocab.example_pinyin}
-                    </p>
-                    <div className="text-sm sm:text-base font-hanzi font-serif text-title flex items-center justify-center gap-2">
+                  <div className="w-full bg-[#FAF7F2] dark:bg-[#141A23] border border-[#182238]/12 dark:border-white/10 rounded-2xl p-3.5 sm:p-4 max-w-md mx-auto text-center space-y-1.5">
+                    <div className="text-base sm:text-lg font-hanzi font-semibold text-[#182238] dark:text-white flex items-center justify-center gap-2 leading-snug">
                       <span>{currentVocab.example_hanzi}</span>
                       <div onClick={(e) => e.stopPropagation()}>
                         <AudioButton
@@ -600,9 +599,16 @@ export default function SystemLessonReader({
                         />
                       </div>
                     </div>
-                    <p className="text-xs sm:text-sm font-serif text-body italic">
-                      {currentVocab.example_vi}
-                    </p>
+                    {currentVocab.example_pinyin && (
+                      <p className="text-xs sm:text-sm font-sans font-medium text-[#B8322D] dark:text-amber-300 tracking-wide">
+                        {currentVocab.example_pinyin}
+                      </p>
+                    )}
+                    {currentVocab.example_vi && (
+                      <p className="text-xs sm:text-sm font-sans text-stone-600 dark:text-slate-300 leading-relaxed">
+                        {currentVocab.example_vi}
+                      </p>
+                    )}
                   </div>
                 )}
               </div>
@@ -957,63 +963,64 @@ export default function SystemLessonReader({
                         : 'border-[#182238] dark:border-[#384869] shadow-[0_4px_0_#182238] dark:shadow-[0_4px_0_#0D1322] hover:-translate-y-0.5 hover:shadow-[0_6px_0_#182238]'
                     }`}
                   >
-                    {/* Bố cục ngang rộng trên Desktop (Horizontal Grid) */}
+                    {/* Bố cục chuẩn dọc: Từ vựng chính (Hán → Pinyin → Nghĩa) + Câu ví dụ (Hán → Pinyin → Nghĩa) + Nút trạng thái */}
                     <div className="flex flex-col md:flex-row md:items-start justify-between gap-4">
                       
-                      {/* Khu vực 1: Số thứ tự + Chữ Hán + Pinyin + Nút phát âm */}
-                      <div className="flex items-start gap-3.5 shrink-0 min-w-[200px] xl:min-w-[240px]">
+                      {/* Số thứ tự + Nội dung từ vựng & câu ví dụ */}
+                      <div className="flex items-start gap-3.5 flex-1 min-w-0">
                         <span className="w-8 h-8 rounded-xl bg-[#FAF7F2] dark:bg-[#202B45] text-muted text-xs font-mono font-bold flex items-center justify-center shrink-0 mt-1 border border-[#182238]/15">
                           {String(index + 1).padStart(2, '0')}
                         </span>
 
-                        <div className="space-y-1">
-                          <div className="flex items-center gap-2.5">
-                            <span className="text-3xl sm:text-4xl font-hanzi font-bold text-[#182238] dark:text-white group-hover:text-[#B8322D] transition-colors leading-tight">
-                              {vocab.hanzi}
-                            </span>
-                            <AudioButton
-                              text={vocab.hanzi}
-                              id={vocab.id}
-                              size="sm"
-                              variant="subtle"
-                              tooltip="Nghe phát âm từ này"
-                            />
-                          </div>
-                          <p className="text-base sm:text-lg font-sans text-[#B8322D] font-bold tracking-wide">
-                            {vocab.pinyin}
-                          </p>
-                        </div>
-                      </div>
-
-                      {/* Khu vực 2: Nghĩa tiếng Việt + Câu ví dụ thực tế */}
-                      <div className="flex-1 min-w-0 space-y-2">
-                        <div className="inline-block bg-[#FAF7F2] dark:bg-[#141A23] border border-[#182238]/15 px-3 py-1 rounded-xl">
-                          <span className="text-base sm:text-lg font-serif text-[#182238] dark:text-white font-bold">
-                            {vocab.meaning_vi}
-                          </span>
-                        </div>
-
-                        {/* Khối ví dụ thực tế */}
-                        {vocab.example_hanzi && (
-                          <div className="bg-[#FFFDF9] dark:bg-[#141A23] border border-[#182238]/15 rounded-xl p-3 sm:p-3.5 space-y-1 text-sm">
-                            <p className="text-xs sm:text-sm font-sans text-[#B8322D] font-medium tracking-wide">
-                              {vocab.example_pinyin}
-                            </p>
-                            <div className="text-sm sm:text-base font-hanzi text-[#182238] dark:text-white flex items-center justify-between gap-2">
-                              <span>{vocab.example_hanzi}</span>
+                        <div className="flex-1 min-w-0 space-y-3">
+                          {/* 1. Từ vựng chính: Tiếng Trung → Pinyin → Nghĩa tiếng Việt */}
+                          <div className="space-y-1">
+                            <div className="flex items-center gap-2.5 flex-wrap">
+                              <span className="text-3xl sm:text-4xl font-hanzi font-bold text-[#182238] dark:text-white group-hover:text-[#B8322D] transition-colors leading-tight">
+                                {vocab.hanzi}
+                              </span>
                               <AudioButton
-                                text={vocab.example_hanzi}
-                                id={`ex-${vocab.id}`}
-                                size="xs"
-                                variant="ghost"
-                                tooltip="Nghe câu ví dụ"
+                                text={vocab.hanzi}
+                                id={vocab.id}
+                                size="sm"
+                                variant="subtle"
+                                tooltip="Nghe phát âm từ này"
                               />
                             </div>
-                            <p className="text-xs sm:text-sm text-body font-sans leading-relaxed">
-                              {vocab.example_vi}
+                            <p className="text-base sm:text-lg font-sans text-[#B8322D] dark:text-amber-300 font-semibold tracking-wide">
+                              {vocab.pinyin}
+                            </p>
+                            <p className="text-sm sm:text-base font-sans text-stone-600 dark:text-slate-300 leading-relaxed pt-0.5">
+                              {vocab.meaning_vi}
                             </p>
                           </div>
-                        )}
+
+                          {/* 2. Câu ví dụ thực tế: Tiếng Trung → Pinyin → Nghĩa tiếng Việt */}
+                          {vocab.example_hanzi && (
+                            <div className="bg-[#FAF7F2] dark:bg-[#141A23] border border-[#182238]/12 dark:border-white/10 rounded-xl p-3 sm:p-3.5 space-y-1 text-sm">
+                              <div className="text-base sm:text-lg font-hanzi font-semibold text-[#182238] dark:text-white flex items-start justify-between gap-2 leading-snug">
+                                <span>{vocab.example_hanzi}</span>
+                                <AudioButton
+                                  text={vocab.example_hanzi}
+                                  id={`ex-${vocab.id}`}
+                                  size="xs"
+                                  variant="ghost"
+                                  tooltip="Nghe câu ví dụ"
+                                />
+                              </div>
+                              {vocab.example_pinyin && (
+                                <p className="text-xs sm:text-sm font-sans text-[#B8322D] dark:text-amber-300 font-medium tracking-wide">
+                                  {vocab.example_pinyin}
+                                </p>
+                              )}
+                              {vocab.example_vi && (
+                                <p className="text-xs sm:text-sm text-stone-600 dark:text-slate-300 font-sans leading-relaxed">
+                                  {vocab.example_vi}
+                                </p>
+                              )}
+                            </div>
+                          )}
+                        </div>
                       </div>
 
                       {/* Khu vực 3: Nút bấm Đã thuộc / Chưa thuộc (Full width trên Mobile, cố định bên phải trên Desktop) */}

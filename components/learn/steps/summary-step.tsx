@@ -213,22 +213,22 @@ export function SummaryStep({
               key={vocab.id}
               className="flex items-center justify-between gap-3 px-4 py-3"
             >
-              <div className="min-w-0">
-                <div className="flex items-baseline gap-2.5 flex-wrap">
+              <div className="min-w-0 space-y-0.5">
+                <div className="flex items-baseline gap-2 flex-wrap">
                   <span
-                    className="text-lg sm:text-xl font-hanzi font-bold text-stone-900 dark:text-white"
+                    className="text-xl sm:text-2xl font-hanzi font-bold text-stone-900 dark:text-white"
                     style={{ fontFamily: 'var(--font-chinese), sans-serif' }}
                   >
                     {vocab.hanzi}
-                  </span>
-                  <span className="text-xs font-sans font-semibold text-[#B91C1C]">
-                    {vocab.pinyin}
                   </span>
                   <span className="text-[11px] font-sans text-stone-500">
                     ({vocab.partOfSpeech})
                   </span>
                 </div>
-                <p className="text-xs sm:text-sm font-serif text-stone-700 dark:text-slate-300 mt-0.5">
+                <p className="text-xs sm:text-sm font-sans font-semibold text-[#B91C1C] dark:text-amber-300">
+                  {vocab.pinyin}
+                </p>
+                <p className="text-xs sm:text-sm font-sans text-stone-600 dark:text-slate-300">
                   {vocab.meaningVi}
                 </p>
               </div>

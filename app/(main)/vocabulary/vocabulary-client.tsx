@@ -429,11 +429,11 @@ export function VocabularyClient({
                     </button>
                   </div>
 
-                  {/* Phần trọng tâm: Chữ Hán, Audio & Pinyin */}
-                  <div className="flex items-start justify-between gap-3 pt-1">
+                  {/* Phần trọng tâm: Từ vựng chính (Tiếng Trung → Pinyin → Nghĩa tiếng Việt) */}
+                  <div className="space-y-2 pt-1">
                     <div className="space-y-1">
-                      <div className="flex items-center gap-2.5">
-                        <span className="font-hanzi font-serif font-bold text-3xl sm:text-4xl text-[#182238] dark:text-white tracking-wide">
+                      <div className="flex items-center justify-between gap-2.5">
+                        <span className="font-hanzi font-bold text-3xl sm:text-4xl text-[#182238] dark:text-white tracking-wide leading-tight">
                           {vocab.hanzi}
                         </span>
                         <AudioButton
@@ -444,24 +444,26 @@ export function VocabularyClient({
                           tooltip="Nghe phát âm chuẩn Bắc Kinh"
                         />
                       </div>
-                      <p className="text-base font-sans font-semibold text-[#B8322D] tracking-wide">
+                      <p className="text-base sm:text-lg font-sans font-semibold text-[#B8322D] dark:text-amber-300 tracking-wide">
                         {vocab.pinyin}
+                      </p>
+                    </div>
+
+                    {/* Nghĩa tiếng Việt */}
+                    <div className="p-3 rounded-xl bg-[#FAF7F2] dark:bg-[#202B45] border border-[#182238]/8 dark:border-white/8">
+                      <p className="text-sm sm:text-base font-sans font-medium text-stone-600 dark:text-slate-300 leading-relaxed">
+                        {vocab.meaning_vi}
                       </p>
                     </div>
                   </div>
 
-                  {/* Nghĩa tiếng Việt */}
-                  <div className="p-3 rounded-xl bg-[#FAF7F2] dark:bg-[#202B45] border border-[#182238]/8 dark:border-white/8">
-                    <p className="text-sm font-serif font-bold text-[#182238] dark:text-white leading-relaxed">
-                      {vocab.meaning_vi}
-                    </p>
-                  </div>
-
-                  {/* Mẫu câu ví dụ nếu có */}
+                  {/* Mẫu câu ví dụ: Tiếng Trung → Pinyin → Nghĩa tiếng Việt */}
                   {vocab.example_hanzi && (
-                    <div className="space-y-1 text-xs font-serif pt-1 border-t border-[#182238]/8 dark:border-white/8">
-                      <div className="flex items-center justify-between gap-2">
-                        <span className="text-muted text-[10px] uppercase font-sans font-bold">Ví dụ minh họa:</span>
+                    <div className="space-y-1 text-xs font-serif pt-2.5 border-t border-[#182238]/8 dark:border-white/8">
+                      <div className="flex items-start justify-between gap-2">
+                        <p className="font-hanzi font-semibold text-[#182238] dark:text-white text-base sm:text-lg leading-snug">
+                          {vocab.example_hanzi}
+                        </p>
                         <AudioButton
                           text={vocab.example_hanzi}
                           id={`ex-audio-${vocab.id}`}
@@ -470,12 +472,15 @@ export function VocabularyClient({
                           tooltip="Nghe câu ví dụ"
                         />
                       </div>
-                      <p className="font-hanzi font-medium text-title text-sm">{vocab.example_hanzi}</p>
                       {vocab.example_pinyin && (
-                        <p className="text-muted font-sans text-[11px]">{vocab.example_pinyin}</p>
+                        <p className="text-[#B8322D] dark:text-amber-300 font-sans font-medium text-xs sm:text-sm tracking-wide">
+                          {vocab.example_pinyin}
+                        </p>
                       )}
                       {vocab.example_vi && (
-                        <p className="text-muted/90 italic text-[11px]">{vocab.example_vi}</p>
+                        <p className="text-stone-600 dark:text-slate-300 font-sans text-xs sm:text-sm leading-relaxed">
+                          {vocab.example_vi}
+                        </p>
                       )}
                     </div>
                   )}

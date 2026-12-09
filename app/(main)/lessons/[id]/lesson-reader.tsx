@@ -288,8 +288,8 @@ export default function LessonReader({ lesson, aiData, originalText, runAiAction
                           return <HanziWriterComponent key={charIdx} character={char} />
                         })}
                       </div>
-                      <span className="font-sans text-slate-500 text-sm mt-3 tracking-wider text-center break-words max-w-full">{vocab.pinyin}</span>
-                      <span className="font-serif text-slate-800 text-base mt-1 text-center break-words max-w-full">{vocab.vi}</span>
+                      <span className="font-sans text-[#B8322D] font-medium text-sm mt-3 tracking-wider text-center break-words max-w-full">{vocab.pinyin}</span>
+                      <span className="font-serif text-slate-600 text-base mt-1 text-center break-words max-w-full">{vocab.vi}</span>
                     </div>
                   ))}
                 </div>
@@ -324,8 +324,8 @@ export default function LessonReader({ lesson, aiData, originalText, runAiAction
                             tooltip="Nghe phát âm từ này" 
                           />
                         </div>
-                        <div className="text-xs md:text-sm font-sans tracking-widest text-slate-500 break-words">{vocab.pinyin}</div>
-                        <div className="text-sm md:text-base font-serif text-slate-700 mt-1 break-words">{vocab.vi}</div>
+                        <div className="text-xs md:text-sm font-sans font-semibold tracking-wide text-[#B8322D] break-words">{vocab.pinyin}</div>
+                        <div className="text-sm md:text-base font-serif text-slate-600 mt-1 break-words">{vocab.vi}</div>
                       </div>
                     </div>
                     

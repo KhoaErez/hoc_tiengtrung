@@ -212,8 +212,8 @@ export default function RadicalDetailClient({ radical }: { radical: Radical }) {
                         {ex.hanzi}
                       </span>
                       <div className="min-w-0">
-                        <p className="text-xs text-muted font-sans tracking-wide">{ex.pinyin}</p>
-                        <p className="text-sm font-serif text-body truncate">{ex.meaning}</p>
+                        <p className="text-xs text-[#B8322D] dark:text-amber-300 font-sans font-medium tracking-wide">{ex.pinyin}</p>
+                        <p className="text-sm font-sans text-stone-600 dark:text-slate-300 truncate">{ex.meaning}</p>
                       </div>
                     </div>
                     <AudioButton 

@@ -624,44 +624,41 @@ export default function FlashcardReviewer({
                   </span>
                 </div>
 
-                {/* Nội dung chi tiết: Pinyin, Chữ Hán, Nghĩa & Ví dụ */}
-                <div className="flex-1 w-full flex flex-col items-center justify-center py-4 space-y-3.5 text-center relative z-10">
+                {/* Nội dung chi tiết: Tiếng Trung → Pinyin → Nghĩa & Ví dụ */}
+                <div className="flex-1 w-full flex flex-col items-center justify-center py-4 space-y-4 text-center relative z-10">
                   
-                  {/* Phiên âm Pinyin sắc nét */}
-                  <p className="text-2xl sm:text-3xl font-sans tracking-widest text-[#B8322D] font-bold">
-                    {currentVocab.pinyin}
-                  </p>
+                  {/* 1. Từ vựng chính: Chữ Hán (to rõ) → Pinyin (màu riêng) → Nghĩa tiếng Việt (trung tính) */}
+                  <div className="space-y-2 flex flex-col items-center">
+                    <div className="flex items-center justify-center gap-3">
+                      <span className="text-4xl sm:text-5xl font-hanzi font-bold text-[#182238] dark:text-white leading-tight">
+                        {currentVocab.hanzi}
+                      </span>
+                      <div onClick={(e) => e.stopPropagation()}>
+                        <AudioButton 
+                          text={currentVocab.hanzi} 
+                          id={`fc-back-${currentVocab.id}`} 
+                          size="md" 
+                          variant="subtle" 
+                          tooltip="Nghe lại phát âm" 
+                        />
+                      </div>
+                    </div>
 
-                  {/* Chữ Hán to bản kèm nút nghe phát âm */}
-                  <div className="flex items-center justify-center gap-3">
-                    <span className="text-3xl sm:text-4xl font-hanzi font-serif font-bold text-[#182238] dark:text-white leading-tight">
-                      {currentVocab.hanzi}
-                    </span>
-                    <div onClick={(e) => e.stopPropagation()}>
-                      <AudioButton 
-                        text={currentVocab.hanzi} 
-                        id={`fc-back-${currentVocab.id}`} 
-                        size="md" 
-                        variant="subtle" 
-                        tooltip="Nghe lại phát âm" 
-                      />
+                    <p className="text-lg sm:text-xl font-sans tracking-wide text-[#B8322D] dark:text-amber-300 font-semibold">
+                      {currentVocab.pinyin}
+                    </p>
+
+                    <div className="bg-[#FAF7F2] dark:bg-[#202B45] border border-[#182238]/12 dark:border-white/10 px-5 py-2 rounded-2xl max-w-md mx-auto">
+                      <span className="text-base sm:text-lg font-sans text-stone-600 dark:text-slate-300 font-medium break-words">
+                        {currentVocab.meaning_vi}
+                      </span>
                     </div>
                   </div>
 
-                  {/* Nghĩa tiếng Việt đóng khung như ấn triện hoàng gia */}
-                  <div className="bg-[#FFF5F5] dark:bg-[#B8322D]/10 border border-[#B8322D]/30 px-6 py-2.5 rounded-2xl max-w-md mx-auto shadow-xs">
-                    <span className="text-base sm:text-xl font-serif text-[#182238] dark:text-white font-bold break-words">
-                      {currentVocab.meaning_vi}
-                    </span>
-                  </div>
-
-                  {/* Câu ví dụ ngữ cảnh nếu có */}
+                  {/* 2. Câu ví dụ ngữ cảnh: Tiếng Trung → Pinyin → Nghĩa tiếng Việt */}
                   {currentVocab.example_hanzi && (
-                    <div className="w-full bg-[#FAF7F2] dark:bg-[#141A23] border border-[#182238]/15 dark:border-white/10 rounded-2xl p-3 sm:p-4 max-w-md mx-auto text-center space-y-1">
-                      <p className="text-xs sm:text-sm font-sans text-[#B8322D] font-medium tracking-wide">
-                        {currentVocab.example_pinyin}
-                      </p>
-                      <div className="text-sm sm:text-base font-hanzi text-[#182238] dark:text-white flex items-center justify-center gap-2">
+                    <div className="w-full bg-[#FAF7F2] dark:bg-[#141A23] border border-[#182238]/12 dark:border-white/10 rounded-2xl p-3.5 sm:p-4 max-w-md mx-auto text-center space-y-1.5">
+                      <div className="text-base sm:text-lg font-hanzi font-semibold text-[#182238] dark:text-white flex items-center justify-center gap-2 leading-snug">
                         <span>{currentVocab.example_hanzi}</span>
                         <div onClick={(e) => e.stopPropagation()}>
                           <AudioButton 
@@ -673,9 +670,16 @@ export default function FlashcardReviewer({
                           />
                         </div>
                       </div>
-                      <p className="text-xs sm:text-sm font-sans text-muted">
-                        {currentVocab.example_vi}
-                      </p>
+                      {currentVocab.example_pinyin && (
+                        <p className="text-xs sm:text-sm font-sans text-[#B8322D] dark:text-amber-300 font-medium tracking-wide">
+                          {currentVocab.example_pinyin}
+                        </p>
+                      )}
+                      {currentVocab.example_vi && (
+                        <p className="text-xs sm:text-sm font-sans text-stone-600 dark:text-slate-300 leading-relaxed">
+                          {currentVocab.example_vi}
+                        </p>
+                      )}
                     </div>
                   )}
                 </div>

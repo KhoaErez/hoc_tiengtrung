@@ -52,15 +52,18 @@ export function ResultVocabulary({
                 key={idx}
                 className="bg-white border-2 border-[#182238] rounded-2xl p-4 shadow-[0_3px_0_#182238] space-y-2 hover:shadow-[0_5px_0_#182238] transition-all"
               >
-                {/* Word & Pinyin & Audio */}
-                <div className="flex items-center justify-between gap-2">
-                  <div className="flex items-baseline gap-2.5">
-                    <span className="text-xl font-bold font-serif text-[#B8322D]">
+                {/* Word → Pinyin → Meaning */}
+                <div className="flex items-start justify-between gap-2">
+                  <div className="space-y-0.5 min-w-0">
+                    <span className="text-2xl font-hanzi font-bold text-[#182238] block leading-snug">
                       {item.word}
                     </span>
-                    <span className="text-xs text-muted font-sans font-bold">
-                      [{item.pinyin}]
+                    <span className="text-sm text-[#B8322D] font-sans font-semibold block">
+                      {item.pinyin}
                     </span>
+                    <div className="text-sm text-stone-600 font-sans leading-relaxed pt-0.5">
+                      {item.meaning}
+                    </div>
                   </div>
                   <AudioButton
                     text={item.word}
@@ -69,11 +72,6 @@ export function ResultVocabulary({
                     variant="ghost"
                     tooltip="Nghe phát âm từ"
                   />
-                </div>
-
-                {/* Meaning */}
-                <div className="text-xs text-body leading-relaxed">
-                  <strong className="text-[#182238] font-bold">Ý nghĩa:</strong> {item.meaning}
                 </div>
 
                 {/* Example sentence */}
